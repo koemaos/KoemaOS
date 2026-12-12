@@ -1,0 +1,15 @@
+Koema (GPL-3.0-or-later): The plan summary tells that Windows runs chkdsk after a shrink.
+
+--- a/pyanaconda/ui/lib/storage.py
++++ b/pyanaconda/ui/lib/storage.py
+@@ -150,6 +150,10 @@
+         lines.extend(["", title])
+         lines.extend("  " + item for item in items or [_("(nothing)")])
+ 
++    if shrunk:
++        lines.extend(["", _("After the installation, Windows checks the shrunk disk (chkdsk) the first "
++                            "time it starts: that is normal, let it finish.")])
++
+     return "\n".join(lines)
+ 
+ 

@@ -1,0 +1,208 @@
+Koema (GPL-3.0-or-later): BIOS beside Windows on an MBR disk: GRUB asks for the 1 MiB gap before the first partition (with the reason), no slot left in the MBR is refused with the reason, and the summary tells that removing KoemaOS needs the Windows boot restored.
+
+diff --git a/pyanaconda/modules/storage/bootloader/grub2.py b/pyanaconda/modules/storage/bootloader/grub2.py
+index cd8329a..7ba2f59 100644
+--- a/pyanaconda/modules/storage/bootloader/grub2.py
++++ b/pyanaconda/modules/storage/bootloader/grub2.py
+@@ -460,11 +460,9 @@ class GRUB2(BootLoader):
+         if self.stage1_device == self.stage2_device:
+             return ret
+ 
+-        # These are small enough to fit
+-        if self.stage2_device.type == "partition":
+-            min_start = base_gap_bytes
+-        else:
+-            min_start = advanced_gap_bytes
++        # Koema: core.img with btrfs, ext4 or LUKS support does not fit the 31.5 KiB that old layouts
++        # (Windows XP, first partition at sector 63) leave: always ask for the 1 MiB of the GRUB manual
++        min_start = advanced_gap_bytes
+ 
+         if not self.stage1_disk:
+             return False
+@@ -478,12 +476,13 @@ class GRUB2(BootLoader):
+                 break
+ 
+             start = p.parted_partition.geometry.start * p.parted_partition.disk.device.sectorSize
+-            if start < min_start:
+-                error_msg = _("%(deviceName)s may not have enough space for grub2 to embed "
+-                              "core.img when using the %(fsType)s file system on %(deviceType)s") \
+-                              % {"deviceName": self.stage1_device.name,
+-                                 "fsType": self.stage2_device.format.type,
+-                                 "deviceType": self.stage2_device.type}
++            if start < min_start and not error_msg:
++                error_msg = _("The first partition of %(disk)s starts at %(start)s KiB, and GRUB needs "
++                              "the first 1024 KiB (1 MiB) of the disk free to install itself in its "
++                              "boot record (the MBR). Nothing was changed. Move the first partition "
++                              "so it starts at 1 MiB or later (with a partition editor, for example "
++                              "GParted) and open the installer again.") \
++                              % {"disk": self.stage1_disk.name, "start": start // 1024}
+ 
+         if error_msg and not biosboot:
+             log.error(error_msg)
+diff --git a/pyanaconda/ui/lib/mbr.py b/pyanaconda/ui/lib/mbr.py
+new file mode 100644
+index 0000000..acb6ee4
+--- /dev/null
++++ b/pyanaconda/ui/lib/mbr.py
+@@ -0,0 +1,94 @@
++# Koema: an MBR disk (the Windows disks of a BIOS computer) and the installation beside it.
++# (GPL-3.0-or-later) The decisions are pure functions, so they can be tested without a disk.
++import json
++import subprocess
++
++from pyanaconda.core.i18n import _
++
++# the partition types of sfdisk (--json prints the type id in hex, no 0x): extended partitions
++EXTENDED_TYPES = ("5", "f", "85")
++
++
++def parse_table(text):
++    """The partition table in the JSON of `sfdisk --json`, or None if it is not one. (GPL-3.0-or-later)"""
++    try:
++        table = json.loads(text)["partitiontable"]
++    except (ValueError, KeyError, TypeError):
++        return None
++
++    return table if isinstance(table, dict) else None
++
++
++def read_table(path):
++    """The partition table of a disk, read without changing it (None if there is none)."""
++    try:
++        done = subprocess.run(["sfdisk", "--json", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
++                              universal_newlines=True, timeout=60, check=False)
++    except (OSError, subprocess.TimeoutExpired):
++        return None
++
++    return parse_table(done.stdout) if done.returncode == 0 else None
++
++
++def slots_problem(table, disk):
++    """Why the installer cannot make partitions on this MBR disk, or None. (GPL-3.0-or-later)
++
++    An MBR holds four primary partitions; the installer needs a free slot (for a primary partition or
++    for an extended one that holds logical partitions). Four primaries and no extended partition
++    leave none, wherever the free space is.
++
++    :param table: the table as parse_table returns it
++    :param disk: the name of the disk, for the text
++    """
++    if not table or table.get("label") != "dos":
++        return None
++
++    primaries = [p for p in table.get("partitions", []) if _number(p) <= 4]
++    if len(primaries) >= 4 and not any(str(p.get("type", "")).lower() in EXTENDED_TYPES for p in primaries):
++        return _("The disk %(disk)s already uses the 4 primary partitions that an MBR partition table "
++                 "allows, and has no extended partition, so there is no place to create the KoemaOS "
++                 "partitions. Nothing was changed. Delete a partition you do not use (the recovery one, "
++                 "for example) or merge partitions, in Windows, and open the installer again.") % {
++                     "disk": disk}
++
++    return None
++
++
++def _number(partition):
++    """The number of a partition in its table, from the device name (/dev/vda5 -> 5; /dev/nvme0n1p5 -> 5)."""
++    node = str(partition.get("node", ""))
++    digits = ""
++    for char in reversed(node):
++        if not char.isdigit():
++            break
++        digits = char + digits
++    return int(digits) if digits else 0
++
++
++def kept_ntfs(actions, before):
++    """The NTFS partitions of the disks that the plan neither erases nor ends. (GPL-3.0-or-later)
++
++    :param actions: the planned actions, as (type, object, device name)
++    :param before: {device name: description} of what is on the disks, "name (ntfs, 60 GiB)"
++    """
++    destroyed = {n for t, _o, n in actions if t == "destroy"}
++    return [n for n, text in before.items() if n not in destroyed and "(ntfs," in text]
++
++
++def windows_boot_note(efi, actions, before):
++    """The note for a BIOS installation beside Windows, or None. (GPL-3.0-or-later)
++
++    In BIOS GRUB goes to the disk's boot record (the MBR), where the Windows loader was; its menu lists
++    Windows. Taking KoemaOS out later needs the Windows boot put back.
++
++    :param efi: is the computer started in UEFI mode?
++    """
++    if efi or not kept_ntfs(actions, before):
++        return None
++
++    return _("This computer starts in BIOS mode (not UEFI) and there is a Windows on the disk. The "
++             "KoemaOS boot manager (GRUB) goes to the boot record (MBR) of the disk, in the place of "
++             "the Windows loader, and its menu lists Windows. If you remove KoemaOS some day, Windows "
++             "will not start by itself: you will have to restore its boot (for example, start the "
++             "Windows installation media, choose Repair your computer, Command Prompt, and run: "
++             "bootrec /fixmbr and then bootrec /fixboot).")
+diff --git a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+index cf5f12d..26ba0ee 100644
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -16,6 +16,7 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
++import os
+ from collections import OrderedDict
+ 
+ from blivet.size import Size
+@@ -80,6 +81,7 @@ from pyanaconda.ui.lib.storage import (
+     reset_storage,
+     set_required_passphrase,
+ )
++from pyanaconda.ui.lib.mbr import read_table, slots_problem, windows_boot_note
+ from pyanaconda.ui.tui.shrink import ShrinkScreen
+ from pyanaconda.ui.tui.spokes import NormalTUISpoke
+ from pyanaconda.ui.tui.tuiobject import Dialog, PasswordDialog
+@@ -364,6 +366,12 @@ class StorageSpoke(NormalTUISpoke):
+                     # Koema: what is on the disks now, to tell what the plan does to it
+                     before = describe_devices(self._device_tree, self._selected_disks)
+ 
++                    # Koema: an MBR disk with no slot left for the new partitions
++                    problem = self._mbr_refusal()
++                    if problem:
++                        self.errors = [problem]
++                        return InputState.PROCESSED_AND_REDRAW
++
+                     # Koema: beside another system, the person may shrink an NTFS volume for room
+                     if not self._shrink_for_room():
+                         self.errors = [_("Nothing was changed. Choose the disk again to go on.")]
+@@ -381,6 +389,22 @@ class StorageSpoke(NormalTUISpoke):
+             else:
+                 return super().input(args, key)
+ 
++    def _mbr_refusal(self):
++        """Koema: why the partitions cannot be made on a selected MBR disk, or None.
++
++        Only with "Use Free Space": the other modes clear the disk and its slots.
++        """
++        if self._disk_init_module.InitializationMode != CLEAR_PARTITIONS_NONE:
++            return None
++
++        for disk in self._selected_disks:
++            path = DeviceData.from_structure(self._device_tree.GetDeviceData(disk)).path
++            problem = slots_problem(read_table(path), disk)
++            if problem:
++                return problem
++
++        return None
++
+     def _shrink_for_room(self):
+         """Koema: with "Use Free Space", offer to shrink an NTFS volume; plan the shrink.
+ 
+@@ -439,6 +463,10 @@ class StorageSpoke(NormalTUISpoke):
+ 
+         text = summarize_plan(actions, before, after)
+ 
++        note = windows_boot_note(os.path.exists("/sys/firmware/efi"), actions, before)
++        if note:
++            text += "\n\n" + note
++
+         if secure_boot_enabled():
+             text += "\n\n" + _("WARNING: Secure Boot is on in the firmware (the motherboard's setup) "
+                                 "of this computer. KoemaOS's boot loader is not signed yet, so while "

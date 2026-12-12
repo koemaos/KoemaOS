@@ -1,0 +1,77 @@
+# KoemaOS: senha fraca recusada no sistema inteiro. O /etc/pam.d/system-auth
+# é do pambase (um arquivo de configuração dele), sem lugar para incluir outro: o koemaos o edita
+# aqui, só se ainda não estiver editado, e desfaz na remoção. Numa atualização do pambase, o
+# pacman mantém o arquivo editado e põe o novo ao lado (system-auth.pacnew).
+_pam=etc/pam.d/system-auth
+
+_pwquality_on() {
+    [ -f "$_pam" ] || return 0
+    grep -q '^password.*pam_pwquality\.so' "$_pam" && return 0
+    # a regra antes da primeira linha da parte password; o pam_unix usa a senha que ela aprovou
+    awk '!done && /^-?password[ \t]/ {
+             print "password   requisite                   pam_pwquality.so     retry=1"; done = 1 }
+         /^password[ \t].*pam_unix\.so/ && !/use_authtok/ { sub(/pam_unix\.so/, "pam_unix.so use_authtok") }
+         { print }' "$_pam" > "$_pam.koemaos" && cat "$_pam.koemaos" > "$_pam" && rm -f "$_pam.koemaos"
+}
+
+_pwquality_off() {
+    [ -f "$_pam" ] || return 0
+    awk '/^password[ \t].*pam_pwquality\.so/ { next }
+         /^password[ \t].*pam_unix\.so use_authtok/ { sub(/pam_unix\.so use_authtok/, "pam_unix.so") }
+         { print }' "$_pam" > "$_pam.koemaos" && cat "$_pam.koemaos" > "$_pam" && rm -f "$_pam.koemaos"
+}
+
+# The secrets vault follows the account's password. gnome-keyring's PAM module
+# in the password part of system-auth (every password change goes through it: the Painel's, the
+# `passwd` command, the login screen's expired-password change, which greetd's PAM file reaches
+# through system-local-login) changes the vault's password with the account's. Right after
+# pam_unix, which has set the new one; `-` skips the line if gnome-keyring is not there. The
+# opening at login is in greetd-koema's /etc/pam.d/greetd.
+_keyring_on() {
+    [ -f "$_pam" ] || return 0
+    grep -q '^-\?password.*pam_gnome_keyring\.so' "$_pam" && return 0
+    awk '{ print }
+         /^password[ \t].*pam_unix\.so/ { print "-password  optional                    pam_gnome_keyring.so" }' \
+        "$_pam" > "$_pam.koemaos" && cat "$_pam.koemaos" > "$_pam" && rm -f "$_pam.koemaos"
+}
+
+_keyring_off() {
+    [ -f "$_pam" ] || return 0
+    awk '/^-?password[ \t].*pam_gnome_keyring\.so/ { next } { print }' "$_pam" > "$_pam.koemaos" \
+        && cat "$_pam.koemaos" > "$_pam" && rm -f "$_pam.koemaos"
+}
+
+# PackageKit's alpm backend (pk-alpm-config.c, pk_alpm_config_configure_repos) does not
+# reset the SigLevel between repositories: the [koemaos] "SigLevel = Required" (the installer puts
+# it before [core]) leaks into [core] and [extra], so the Painel demands a .db.sig that Arch does
+# not publish. Saying the Arch default in those two sections stops the leak; pacman reads the same
+# line the same way, and the packages stay Required. Written once; the administrator keeps any edit.
+_pacman=etc/pacman.conf
+
+_arch_sigs() {
+    [ -f "$_pacman" ] || return 0
+    awk 'want { want = 0; if ($0 !~ /^SigLevel/) print "SigLevel = Required DatabaseOptional" }
+         { print }
+         /^\[(core|extra)\][ \t]*$/ { want = 1 }' "$_pacman" > "$_pacman.koemaos" \
+        && cat "$_pacman.koemaos" > "$_pacman" && rm -f "$_pacman.koemaos"
+}
+
+# Names ending in .local (a printer's, from the mDNS announcements) resolve through
+# nss-mdns: mdns_minimal in the hosts line of nsswitch.conf (filesystem's file), before the others,
+# as the Arch wiki's Avahi page says. Written once, on install only (not on upgrade): the administrator keeps any edit.
+_nss=etc/nsswitch.conf
+
+_mdns_on() {
+    [ -f "$_nss" ] || return 0
+    grep -q '^hosts:.*mdns' "$_nss" && return 0
+    sed -i 's/^hosts:[ \t]*/&mdns_minimal [NOTFOUND=return] /' "$_nss"
+}
+
+_mdns_off() {
+    [ -f "$_nss" ] || return 0
+    sed -i 's/mdns_minimal \[NOTFOUND=return\] //' "$_nss"
+}
+
+post_install() { _pwquality_on; _keyring_on; _arch_sigs; _mdns_on; }
+post_upgrade() { _pwquality_on; _keyring_on; _arch_sigs; }
+post_remove() { _pwquality_off; _keyring_off; _mdns_off; }

@@ -1,0 +1,11 @@
+--- a/pyanaconda/ui/tui/tuiobject.py
++++ b/pyanaconda/ui/tui/tuiobject.py
+@@ -246,7 +246,7 @@
+         return "{}\n\n{}".format(self._dialog_message, self._title)
+ 
+     def _get_confim_prompt(self):
+-        return "{} (confirm)".format(self._title)
++        return _("{} (confirm)").format(self._title)
+ 
+     def _ask_pass_modal(self, prompt, no_separator):
+         pass_screen = GetPasswordInputScreen(prompt)

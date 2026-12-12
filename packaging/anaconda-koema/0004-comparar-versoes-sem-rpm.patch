@@ -1,0 +1,74 @@
+diff --git a/pyanaconda/core/payload.py b/pyanaconda/core/payload.py
+index 101ec87..1a4d67c 100644
+--- a/pyanaconda/core/payload.py
++++ b/pyanaconda/core/payload.py
+@@ -19,8 +19,6 @@ from collections import namedtuple
+ from functools import cmp_to_key
+ from urllib.parse import quote, unquote
+ 
+-import rpm
+-
+ from pyanaconda.core.i18n import _
+ from pyanaconda.core.regexes import URL_PARSE
+ from pyanaconda.core.string import split_in_two
+@@ -28,7 +26,59 @@ from pyanaconda.core.string import split_in_two
+ NFSUrl = namedtuple("NFSUrl", ["options", "host", "path"])
+ HDDUrl = namedtuple("HDDUrl", ["device", "path"])
+ 
+-rpm_version_key = cmp_to_key(rpm.labelCompare)  # pylint: disable=no-member
++
++
++def _version_parts(version):
++    """Split a version into numbers and letters, the separators dropped."""
++    return re.findall(r"[0-9]+|[A-Za-z]+|~|\^", str(version))
++
++
++def _compare_versions(first, second):
++    """Compare two versions the way RPM does (segments of digits and letters).
++
++    Koema: this replaces rpm.labelCompare, the installer carries no RPM module.
++    A number is newer than a letter segment, a ~ sorts before everything, a ^ after the end.
++    Both versions are strings, or (epoch, version, release) tuples.
++
++    :return: -1, 0 or 1
++    """
++    if isinstance(first, (tuple, list)) or isinstance(second, (tuple, list)):
++        for one, two in zip(first, second):
++            result = _compare_versions("" if one is None else one, "" if two is None else two)
++            if result:
++                return result
++        return 0
++
++    one, two = _version_parts(first), _version_parts(second)
++
++    for index in range(max(len(one), len(two))):
++        left = one[index] if index < len(one) else None
++        right = two[index] if index < len(two) else None
++
++        if left == right:
++            continue
++
++        # A ~ sorts before anything, even the end of the version.
++        if left == "~" or right == "~":
++            return -1 if left == "~" else 1
++
++        # The end of the version sorts before a ^, and a ^ before any other segment.
++        if left in (None, "^") or right in (None, "^"):
++            rank = {None: 0, "^": 1}
++            return -1 if rank.get(left, 2) < rank.get(right, 2) else 1
++
++        if left.isdigit() and right.isdigit():
++            return -1 if int(left) < int(right) else 1
++
++        if left.isdigit() != right.isdigit():
++            return 1 if left.isdigit() else -1
++
++        return -1 if left < right else 1
++
++    return 0
++
++
++rpm_version_key = cmp_to_key(_compare_versions)
+ 
+ 
+ def parse_hdd_url(url):

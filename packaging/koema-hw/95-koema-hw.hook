@@ -1,0 +1,23 @@
+# After DKMS (70-dkms-*) and mkinitcpio (90-mkinitcpio-install): pacman runs hooks in name order.
+# Any kernel (the same path mkinitcpio's hook watches), and the NVIDIA packages.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/modules/*/vmlinuz
+
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = nvidia-open
+Target = nvidia-utils
+Target = nvidia-580xx-dkms
+Target = nvidia-580xx-utils
+
+[Action]
+Description = Checking that the next boot has a video driver (koema-hw)...
+When = PostTransaction
+Exec = /usr/bin/koema-hw conferir --gancho

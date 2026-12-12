@@ -1,0 +1,18 @@
+diff --git a/pyanaconda/modules/storage/devicetree/model.py b/pyanaconda/modules/storage/devicetree/model.py
+index 71a607e..c105929 100644
+--- a/pyanaconda/modules/storage/devicetree/model.py
++++ b/pyanaconda/modules/storage/devicetree/model.py
+@@ -336,6 +336,13 @@ class InstallerStorage(Blivet):
+             log.debug("Resolved live device to %s.", live_device.name)
+             protected_with_subtree.append(live_device)
+ 
++        # Koema: the archiso medium (the ISO as a CD, a USB stick or a virtio disk), and its parents.
++        archiso_device = find_backing_device(self.devicetree, "/run/archiso/bootmnt")
++
++        if archiso_device:
++            log.debug("Resolved the archiso medium to %s.", archiso_device.name)
++            protected_with_subtree.append(archiso_device)
++
+         # Find the backing device of a stage2 source and its parents.
+         source_device = find_backing_device(self.devicetree, DRACUT_REPO_DIR)
+ 

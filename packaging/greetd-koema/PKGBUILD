@@ -1,0 +1,58 @@
+# Maintainer: Koema Project
+# Arch's greetd 0.10.3 (same files, same install) plus upstream commit 43832c2 (2025-12-12, "Change
+# authentication token if required by PAM"), and a `password` line in /etc/pam.d/greetd. Without
+# both, an account whose password is expired (the Painel's "set the password at first login") can
+# not log in: greetd 0.10.3 only calls pam_acct_mgmt and shows NEW_AUTHTOK_REQD as an error.
+# Its PAM file also opens the secrets vault (gnome-keyring) at login; a second
+# patch gives pam_gnome_keyring the runtime directory it needs to change the vault's password then.
+# Goes away once greetd releases a version with the fix (decided on 2026-12-07).
+# One package for greetd and agreety (Arch splits them), so it replaces both.
+pkgname=greetd-koema
+pkgver=0.10.3
+pkgrel=3
+pkgdesc='Generic greeter daemon (greetd 0.10.3 + the fix for expired passwords), for KoemaOS'
+arch=(x86_64)
+url='https://git.sr.ht/~kennylevinsen/greetd'
+license=(GPL-3.0-only)
+depends=(glibc libgcc systemd pam)
+makedepends=(cargo scdoc)
+provides=("greetd=$pkgver" "greetd-agreety=$pkgver" greetd-greeter)
+conflicts=(greetd greetd-agreety)
+backup=(etc/greetd/config.toml etc/pam.d/greetd)
+source=("greetd-$pkgver.tar.gz::$url/archive/$pkgver.tar.gz"
+        0001-change-the-auth-token-when-pam-requires-it.patch
+        0002-give-the-keyring-a-runtime-dir-for-the-password-change.patch
+        greetd.sysusers
+        greetd.pam)
+sha256sums=('ee5cb70e0add4ca9c9fe57e47581ab0002d44c07743fb5492469f3b570db640b'
+            '67e788a4216ac6c250dbe302ba95de52b19f90a8610a8188873fd3c4bdf8642d'
+            '3ab674465c00cefd090896cff7379823160a8c12c9b98138020f8c79c4e2e006'
+            '896b7c9b5ec9c9c5795842db9b0f0d792b9d0ceda35891c5c169a9150795b8d1'
+            'c74986f3dcff5b2641258d743e6ebd55d22b43fd382bf3d84abdfc80cec75ad3')
+prepare() {
+	cd "greetd-$pkgver"
+	# upstream 43832c2, with the format! arguments of 0.10.3 (positional, not inline)
+	patch -Np1 -i ../0001-change-the-auth-token-when-pam-requires-it.patch
+	# A runtime dir for pam_gnome_keyring in the password change (the vault's password)
+	patch -Np1 -i ../0002-give-the-keyring-a-runtime-dir-for-the-password-change.patch
+	sed -i -e '/feature.doc_cfg/d' greetd_ipc/src/lib.rs
+	cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+build() {
+	cd "greetd-$pkgver"
+	cargo build --frozen --release --all-features
+	make -C man all
+}
+check() {
+	cd "greetd-$pkgver"
+	cargo test --frozen --all-features
+}
+package() {
+	cd "greetd-$pkgver"
+	install -Dm0755 -t "$pkgdir/usr/bin/" target/release/greetd target/release/agreety
+	install -Dm0644 -t "$pkgdir/usr/lib/systemd/system/" greetd.service
+	install -Dm0644 -t "$pkgdir/etc/greetd/" config.toml
+	install -Dm0644 ../greetd.pam "$pkgdir/etc/pam.d/greetd"
+	install -Dm0644 ../greetd.sysusers "$pkgdir/usr/lib/sysusers.d/greetd.conf"
+	make -C man DESTDIR="$pkgdir" PREFIX=/usr install
+}

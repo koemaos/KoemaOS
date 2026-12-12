@@ -1,0 +1,31 @@
+# Maintainer: Koema Project
+# For the installer (Anaconda's localization module: iso639.find(iso639_2=...), iso639.to_name).
+# NOT the AUR's python-iso639: that one is noumar/iso639 0.4.5 (AGPL), a different library that
+# has the same module name and no find() or to_name() (its `import iso639` works, the call raises
+# AttributeError: found by the clean install). The library Anaconda means is the one Fedora packages
+# as python3-iso639: janpipek/iso639-python 0.1.4 (Fedora's python-iso639.spec, read at
+# src.fedoraproject.org). Taken from the AUR's PKGBUILD: only the build/package layout.
+# License: setup.py says MIT, LICENSE is the MIT license (Jan Pipek); it is installed.
+pkgname=python-iso639
+_name=iso639
+pkgver=0.1.4
+pkgrel=1
+pkgdesc='ISO 639-2 language codes for Python (janpipek/iso639-python, not the AUR library of the same name)'
+arch=(any)
+url='https://github.com/janpipek/iso639-python'
+license=(MIT)
+depends=(python)
+makedepends=(python-build python-installer python-setuptools python-wheel)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver/$_name-$pkgver.tar.gz")
+sha256sums=('3a9db79836977e53806dff2c160a258ebba2eba8d3a2fc9435aeac94c1434cde')
+
+build() {
+  cd "$_name-python-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name-python-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

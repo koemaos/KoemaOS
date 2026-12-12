@@ -1,0 +1,24 @@
+Koema (GPL-3.0-or-later): An EFI partition that no action of the plan touched (the one of Windows, kept as it is) is not renamed, flagged and committed at the end of the layout: Anaconda wrote "EFI System Partition" into its GPT entry and rewrote the partition table of its disk.
+
+diff --git a/pyanaconda/modules/storage/installation.py b/pyanaconda/modules/storage/installation.py
+index 619daa2..21c6276 100644
+--- a/pyanaconda/modules/storage/installation.py
++++ b/pyanaconda/modules/storage/installation.py
+@@ -209,6 +209,17 @@ class CreateStorageLayoutTask(Task):
+                     dev.format.type not in ["efi", "macefi"]:
+                 skip = True
+ 
++            # Koema: an EFI partition that no action of the plan touched (the one of Windows, kept as
++            # it is) must stay as it is: the code below would rename it on the disk ("EFI system
++            # partition" -> "EFI System Partition") and rewrite the partition table of its disk.
++            # shortcut: the private list of finished actions, the only record of what the plan did; if
++            # a blivet without it comes, the old behavior (rename) stays
++            if dev.format.type in ["efi", "macefi"]:
++                done = getattr(storage.devicetree.actions, "_completed_actions", None)
++                if done is not None and not any(a.device is dev for a in done):
++                    log.info("Skipping %s, an existing EFI partition is used as it is", dev.name)
++                    continue
++
+             if skip:
+                 log.info("Skipping %s", dev.name)
+                 continue

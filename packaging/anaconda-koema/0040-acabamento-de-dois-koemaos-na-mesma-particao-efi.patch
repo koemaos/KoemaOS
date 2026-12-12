@@ -1,0 +1,201 @@
+Koema (GPL-3.0-or-later): The review of patch 0039. An EFI partition whose device is not known keeps its folder (on doubt a KoemaOS is alive, its GRUB is not written over); the plan summary warns when the plan erases the EFI partition of another KoemaOS that stays (that system will no longer start); an inactive firmware entry (a space where the active ones have "*") is read like an active one; and an image that says (,gptN)/boot/grub, with or without the Btrfs subvolume (no separate /boot), is recognised as a system and its folder is freed when it is erased.
+diff --color -ruN --no-dereference -x '*.orig' -x __pycache__ a/pyanaconda/core/koemaos_efi.py b/pyanaconda/core/koemaos_efi.py
+--- a/pyanaconda/core/koemaos_efi.py	2026-12-08 22:24:38.193563550 -0300
++++ b/pyanaconda/core/koemaos_efi.py	2026-12-08 23:07:26.192525434 -0300
+@@ -17,8 +17,12 @@
+ # what grub-install embeds in the GRUB image when the /boot of the system is on another disk than the
+ # EFI partition; on the same disk the image says "(,gptN)/grub" and names no UUID
+ _BOOT_UUID = re.compile(rb"search\.fs_uuid\s+([0-9A-Fa-f-]+)\s+root")
+-_BOOT_PARTITION = re.compile(rb"\(,(?:gpt|msdos)([0-9]+)\)/grub")
+-_ENTRY = re.compile(r"^Boot[0-9A-Fa-f]{4}\*? (koemaos(?:-[2-9]|-[1-9][0-9]+)?)\t.*HD\(\d+,GPT,([0-9a-fA-F-]+),")
++# (,gptN)/grub when /boot is a file system of its own; without one, (,gptN)/boot/grub, or with the
++# subvolume of a Btrfs root first, (,gptN)/root00/boot/grub
++_BOOT_PARTITION = re.compile(rb"\(,(?:gpt|msdos)([0-9]+)\)(?:/[A-Za-z0-9_@.+-]+)?(?:/boot)?/grub")
++# efibootmgr prints "Boot0009* label" for an active entry and "Boot0009  label" for an inactive one
++_BOOT_LINE = r"^Boot([0-9A-Fa-f]{4})[* ] ?"
++_ENTRY = re.compile(_BOOT_LINE + r"(koemaos(?:-[2-9]|-[1-9][0-9]+)?)\t.*HD\(\d+,GPT,([0-9a-fA-F-]+),")
+ GRUB_SCRIPT = "/etc/grub.d/41_koemaos"
+ 
+ 
+@@ -66,8 +70,8 @@
+     found = {}
+     for line in listing.splitlines():
+         match = _ENTRY.match(line)
+-        if match and partition_exists(match.group(2)):
+-            found[match.group(1)] = match.group(2).lower()
++        if match and partition_exists(match.group(3)):
++            found[match.group(2)] = match.group(3).lower()
+ 
+     return found
+ 
+@@ -102,7 +106,7 @@
+         if line.startswith("BootOrder:"):
+             order = [n.strip().upper() for n in line.split(":", 1)[1].split(",") if n.strip()]
+             continue
+-        match = re.match(r"^Boot([0-9A-Fa-f]{4})\*? ([^\t]*)", line)
++        match = re.match(_BOOT_LINE + r"([^\t]*)", line)
+         if match:
+             labels[match.group(1).upper()] = match.group(2).strip()
+ 
+@@ -158,8 +162,14 @@
+ 
+ 
+ def partition_name(device, number):
+-    """The name of the number-th partition of the disk that holds the partition `device`, None if none."""
++    """The name of the number-th partition of the disk that holds the partition `device`, None if none.
++
++    :raise OSError: when `device` is not known (empty, or not a partition in /sys): then nothing is told
++    """
+     block = os.path.realpath("/sys/class/block/" + os.path.basename(device))
++    if not device or not os.path.exists(os.path.join(block, "partition")):
++        raise FileNotFoundError("no partition %r in /sys" % device)
++
+     disk = os.path.dirname(block)
+     for name in os.listdir(disk):
+         try:
+@@ -192,6 +202,22 @@
+         return True
+ 
+ 
++def stranded(esp_dir, device, gone=(), gone_names=()):
++    """The folders of the EFI partition mounted at esp_dir whose KoemaOS stays when the plan erases it.
++
++    A KoemaOS on another disk (or in another partition that stays) still has its files, but its GRUB and its
++    firmware entry were on this EFI partition. An image that names no system is not counted: it is not known
++    to be alive.
++
++    :param device: the EFI partition, for the images that name a partition of its disk by number
++    :param gone: the UUIDs of the file systems the plan erases
++    :param gone_names: the names of the partitions it erases
++    """
++    alive = [n for n, uuid in read_folders(esp_dir).items() if uuid and (
++        partition_alive(device, int(uuid[1:]), "", gone_names) if uuid.startswith("#") else uuid_alive(uuid, gone))]
++    return sorted(alive, key=lambda n: (len(n), n))
++
++
+ def choose(esp_dir, own_partuuid=None, gone=(), gone_partitions=(), relative=None):
+     """Pick the id for the KoemaOS being installed on the EFI partition mounted at esp_dir (None: a new one).
+ 
+@@ -220,6 +246,14 @@
+     except OSError:
+         return ""
+ 
++
++def fstype_of(device):
++    """The file system type of a device, "" when it has none."""
++    try:
++        return util.execWithCapture("blkid", ["-s", "TYPE", "-o", "value", device]).strip()
++    except OSError:
++        return ""
++
+ 
+ def partuuid_of(device):
+     """The PARTUUID of a partition, "" when it has none (an MBR disk)."""
+diff --color -ruN --no-dereference -x '*.orig' -x __pycache__ a/pyanaconda/ui/lib/esp.py b/pyanaconda/ui/lib/esp.py
+--- a/pyanaconda/ui/lib/esp.py	2026-12-08 22:24:38.193697801 -0300
++++ b/pyanaconda/ui/lib/esp.py	2026-12-08 22:16:46.479034835 -0300
+@@ -108,3 +108,15 @@
+              "before, and to start the new one you choose %(folder)s in the boot menu of the "
+              "firmware. The boot menu of the new one lists the other as \"Another KoemaOS\".") % {
+                  "others": ", ".join("EFI/" + n for n in others), "folder": efi_dir}
++
++
++def stranded_koemaos_text(partition, folders):
++    """What the summary says when the plan erases the EFI partition of another KoemaOS that stays. (GPL-3.0-or-later)
++
++    :param partition: a description of the EFI partition the plan erases
++    :param folders: the ids (folders) of the KoemaOS whose boot loader is in it
++    """
++    return _("WARNING: the EFI partition %(partition)s is erased and it holds the boot loader of another "
++             "KoemaOS that is not erased (%(folders)s). That system will no longer start: its files stay, "
++             "but nothing starts it any more. To keep it starting, go back and do not erase that EFI "
++             "partition.") % {"partition": partition, "folders": ", ".join("EFI/" + n for n in folders)}
+diff --color -ruN --no-dereference -x '*.orig' -x __pycache__ a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+--- a/pyanaconda/ui/tui/spokes/storage.py	2026-12-08 22:24:38.193789837 -0300
++++ b/pyanaconda/ui/tui/spokes/storage.py	2026-12-08 23:07:26.192424039 -0300
+@@ -84,8 +84,8 @@
+     reset_storage,
+     set_required_passphrase,
+ )
+-from pyanaconda.ui.lib.esp import (collect_disks, find_other_esp, other_esp_text, other_koemaos_text, usb_disks,
+-                                   usb_text)
++from pyanaconda.ui.lib.esp import (collect_disks, find_other_esp, other_esp_text, other_koemaos_text,
++                                   stranded_koemaos_text, usb_disks, usb_text)
+ from pyanaconda.ui.lib.mbr import read_table, slots_problem, windows_boot_note
+ from pyanaconda.ui.lib.shrink import room_problem
+ from pyanaconda.ui.tui.shrink import ShrinkScreen
+@@ -489,15 +489,9 @@
+ 
+         return True
+ 
+-    def _koemaos_efi(self, esp, actions):
+-        """Koema: the folder this KoemaOS gets on the EFI partition `esp` (None: a new one) and the folders
+-        or entries of the KoemaOS that stay, as (folder, [ids]). Nothing is written: the partition is mounted
+-        read-only for a moment.
+-        """
+-        if not os.path.exists("/sys/firmware/efi") or usb_disks(self._device_tree, self._selected_disks):
+-            return koemaos_efi.BASE, []
+-
+-        # the file systems the plan erases are not there any more when the installation runs
++    def _erased(self, actions):
++        """Koema: the UUIDs of the file systems and the PARTUUIDs of the partitions the plan erases (they are
++        not there any more when the installation runs)."""
+         gone, gone_partitions = [], []
+         for name in dict.fromkeys(n for kind, _object, n in actions if kind == "destroy"):
+             uuid = koemaos_efi.uuid_of("/dev/" + name)
+@@ -508,6 +502,45 @@
+                 gone_partitions.append(partuuid)
+ 
+         log.info("Koema: the file systems the plan erases: %s, the partitions: %s", gone, gone_partitions)
++        return gone, gone_partitions
++
++    def _stranded_koemaos(self, before, actions):
++        """Koema: the EFI partitions the plan erases that hold the boot loader of another KoemaOS that stays
++        (its disk or its /boot is not erased), as [(description of the partition, [folders])]. The partitions
++        are mounted read-only for a moment.
++        """
++        if not os.path.exists("/sys/firmware/efi") or usb_disks(self._device_tree, self._selected_disks):
++            return []
++
++        erased = {n for kind, _object, n in actions if kind == "destroy"}
++        gone, _partuuids = self._erased(actions)
++        found = []
++        for name in sorted(erased & set(before)):
++            device = "/dev/" + name
++            if koemaos_efi.fstype_of(device) != "vfat":  # the kernel complains about a mount of anything else
++                continue
++
++            try:
++                with koemaos_efi.mounted(device) as directory:
++                    folders = koemaos_efi.stranded(directory, device, gone, erased)
++            except (OSError, subprocess.SubprocessError) as e:
++                log.info("Koema: %s is not an EFI partition with a KoemaOS: %s", name, e)
++                continue
++
++            if folders:
++                found.append((before[name], folders))
++
++        return found
++
++    def _koemaos_efi(self, esp, actions):
++        """Koema: the folder this KoemaOS gets on the EFI partition `esp` (None: a new one) and the folders
++        or entries of the KoemaOS that stay, as (folder, [ids]). Nothing is written: the partition is mounted
++        read-only for a moment.
++        """
++        if not os.path.exists("/sys/firmware/efi") or usb_disks(self._device_tree, self._selected_disks):
++            return koemaos_efi.BASE, []
++
++        gone, gone_partitions = self._erased(actions)
+ 
+         try:
+             if not esp:
+@@ -570,6 +603,9 @@
+         if other_koemaos:
+             text += "\n\n" + other_koemaos_text(other_koemaos, efi_dir)
+ 
++        for partition, folders in self._stranded_koemaos(before, actions):
++            text += "\n\n" + stranded_koemaos_text(partition, folders)
++
+         if usb_disks(self._device_tree, self._selected_disks):
+             text += "\n\n" + usb_text()
+ 

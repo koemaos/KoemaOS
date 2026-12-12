@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Install KoemaOS
+Name[pt_BR]=Instalar o KoemaOS
+Name[es]=Instalar KoemaOS
+Comment=Installs KoemaOS on this computer
+Comment[pt_BR]=Instala o KoemaOS neste computador
+Comment[es]=Instala KoemaOS en esta computadora
+Exec=foot --app-id=koemaos-instalar --title="Instalar o KoemaOS" --font=monospace:size=12 --window-size-chars=100x32 -e /usr/local/bin/koemaos-instalar
+Icon=system-software-install
+Terminal=false
+Categories=System;
+StartupWMClass=koemaos-instalar

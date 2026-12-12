@@ -1,0 +1,190 @@
+# Maintainer: Koema Project
+# The installer of KoemaOS: Fedora 45's Anaconda (anaconda-45.30, commit 9be834b, the fedora-45
+# branch it is built from) WITHOUT pykickstart (ADR docs/adr/0009-instalador-sem-pykickstart.md:
+# pykickstart is GPL-2.0-only, so with it the installer could not be GPL-3.0-or-later).
+# What it installs: the backend (pyanaconda, the D-Bus modules, the `anaconda` entry point)
+# and the text interface (TUI). Not here: the GTK UI, the Web UI, the Subscription module, the
+# RPM/dnf payload (the code stays in the tree but nothing installs or starts it), kickstart. The
+# translations: only pt_BR (see _l10n below). The live_os payload and the Arch bootloader steps come from the 000N-*.patch files.
+# Our changes are the 000N-*.patch files (GPL-3.0-or-later lines on top of Anaconda's
+# GPL-2.0-or-later) plus the file `koema.conf` (the profile).
+# License: Anaconda is GPL-2.0-or-later, which may be distributed under GPL-3.0-or-later; with our
+# changes the package as distributed is GPL-3.0-or-later (ADR 0009). The upstream COPYING is kept.
+pkgname=anaconda-koema
+_commit=9be834bf2500afddedee3f8f4b3496a474241c32
+_tag=anaconda-45.30
+pkgver=45.30
+pkgrel=24
+# The Portuguese (Brazil) catalog of the TUI: Fedora's, from the anaconda-l10n repository
+# at the commit anaconda-45.30 pins in po/l10n-config.mk (the release tarball has no .po files),
+# plus koema-pt_BR.po for the strings our patches added.
+_l10n=9f66219fffcb19b4ef1cec3d5973a4d8318ba4cd
+pkgdesc='KoemaOS installer: Fedora Anaconda 45 without pykickstart (backend and text interface)'
+arch=(any)
+url='https://github.com/rhinstaller/anaconda'
+license=(GPL-3.0-or-later)
+depends=(python python-gobject python-dbus python-dasbus python-requests python-pyudev
+         python-systemd python-ordered-set python-pytz python-libarchive-c
+         python-blivet python-meh python-simpleline python-productmd python-crypt-r python-pid
+         python-langtable python-iso639 python-xkbregistry python-requests-ftp
+         python-requests-file libblockdev-btrfs libblockdev-crypto libblockdev-dm libblockdev-fs
+         libblockdev-loop libblockdev-lvm libblockdev-mdraid libblockdev-mpath libblockdev-part
+         libblockdev-nvme libblockdev-swap libpwquality lvm2
+         dbus networkmanager libnm glib2 util-linux systemd
+         btrfs-progs dosfstools e2fsprogs cryptsetup efibootmgr grub mkinitcpio rsync parted pacman shadow
+         os-prober ntfsprogs ntfs-3g)
+makedepends=(gettext)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$_tag.tar.gz"
+        0001-modulo-kickstart-koema-no-lugar-do-pykickstart.patch
+        0002-constantes-e-excecoes-vem-do-modulo-proprio.patch
+        0003-sem-kickstart-nos-modulos-no-boss-e-no-cliente.patch
+        0004-comparar-versoes-sem-rpm.patch
+        0005-ostree-so-quando-for-usado.patch
+        0006-live-os-acha-a-raiz-do-archiso.patch
+        0007-limpar-o-live-depois-da-copia.patch
+        0008-kernel-e-initramfs-com-mkinitcpio.patch
+        0009-grub-do-arch-em-bios-e-uefi.patch
+        0010-recusa-gravar-disco-fora-do-live.patch
+        0011-sem-selinux-sem-gnome-e-alvo-do-systemd.patch
+        0012-constantes-de-snapshot-sao-numeros.patch
+        0013-nao-oferece-o-disco-do-iso-do-archiso.patch
+        0014-confirma-antes-de-apagar-disco-com-dados.patch
+        0015-primeiro-usuario-no-tui.patch
+        0016-servicos-do-koemaos-e-alvo-grafico-no-alvo.patch
+        0017-nome-padrao-da-maquina-e-sem-selinux-na-linha.patch
+        0018-o-alvo-do-sistema-nao-segue-o-modo-texto.patch
+        0019-fuso-sugerido-pelo-idioma-e-hora-automatica.patch
+        0020-locale-gen-e-teclado-do-idioma-no-alvo.patch
+        0021-mensagem-da-recusa-traduzivel.patch
+        0022-grub-comeca-no-koemaos-e-lista-os-outros-sistemas.patch
+        0023-resumo-do-plano-antes-de-apagar-e-aviso-do-secure-boot.patch
+        0024-recusas-e-limites-de-tamanho-do-ntfs.patch
+        0025-tela-de-encolher-o-ntfs-no-tui.patch
+        0026-resumo-diz-que-o-windows-confere-o-disco.patch
+        0027-grub-sem-entradas-efi-bootnext.patch
+        0028-bios-com-mbr-ao-lado-do-windows.patch
+        0029-esp-de-outro-disco-sem-formatar.patch
+        koema.conf
+        20-koema-lvm.cfg
+        koema-pt_BR.po
+        "anaconda-l10n-pt_BR-$_l10n.po::https://raw.githubusercontent.com/rhinstaller/anaconda-l10n/$_l10n/f45/pt_BR.po"
+        0030-disco-criptografado-no-tui-com-senha-ascii-e-recuperacao.patch
+        0031-initramfs-com-sd-encrypt-quando-a-raiz-e-luks.patch
+        0032-espaco-livre-em-pedacos-conta-o-maior.patch
+        0033-esp-que-ninguem-tocou-nao-e-renomeada.patch
+        0034-sem-barramento-de-sessao-segue-sem-inibir-o-descanso.patch
+        0035-limpar-o-atalho-e-o-terminal-do-live.patch
+        0036-confirmar-a-senha-traduzivel.patch
+        0037-pergunta-de-sair-traduzivel.patch
+        0038-alvo-usb-leva-tudo-no-disco-e-sonda-sem-escrever.patch
+        0039-dois-koemaos-na-mesma-particao-efi.patch
+        0040-acabamento-de-dois-koemaos-na-mesma-particao-efi.patch
+        0041-o-terminal-fica-no-sistema-instalado.patch)
+sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
+            '12ee83260176e72871e740ef8746a55f819f42d5102ce387336c4b9557e699f5'
+            '9b2b5cff6a8bcb8e5cfce96429969471a25832f15ca7df4d0ff791218efcb87c'
+            'cb88f3521995a6730be2889e14ee63b351f932b1d9a7de4da759db71c436cea0'
+            'a0774e633aca9851d4064012ff1b9bc3d9cbec92b67bc4299f7106ff2f8c380a'
+            'd004dcc0a3d90a9b8dc8c26eb4f051ccefbe6daf884d95cd8d029991b15094b6'
+            'db6247526d253e8b565a9570e9318ddae42d4538375a0fe5a71965b87022b14a'
+            '8261b5e3caf3a9f00f1cae4afb440d79d8a3cf53c27aaccae06c009f99d1bd1b'
+            '89eff82890ec9ed89b308b4ac451a19aaa14b91bba158a8950e9933b968cf370'
+            '5bdd8558d34326dd9e2b887b047c8086e42fb009a27efc9879e4ad6cf17e5abd'
+            'f8b8daf526590a60438a00adc4dbea13b195d9240fa145d6ec529246c6ef6b17'
+            '3c53d29f17a47283737df83297a71c5bee06476a2985205abf87aa8fc5bdad74'
+            '5a2ab2b46981bfd8b68d332bcbf3bd35540622967a8da98519a2a5219ac8c3bc'
+            '6a713473c73e1b8e4bcce2e984e9f00e5fc1cdb5fc921f8d16639abd5766e283'
+            'fddfd3a0dc43257143aa30416de90fc1b9ac05a0202afd9e5557f6117ab8a0ef'
+            '1f69585d98ba5e0b43c0f7a13277d49ecb56c4106dd2c98180c07497ea22bff2'
+            'c2ea4e2ba841e407d447934e03d5392b895a8e17d907107ee3820909ac99567b'
+            '362c72fd4d42703c0fa8c690e56d8c33f1d375d6bce76f4a95171272cf541c43'
+            'ee6d1bd6f4de5b180f1aed6d206bfa45ef4e43a9d1a2584a4b307a0fb183d630'
+            'a83171513de81ec9bb441034d847aac7cefb64c326b18dbd0fa169b27a4db82f'
+            'b1d8ea38311ea5a57e8348a68a0a896a5c75749b98128869fd6c4d072a615946'
+            '04c5f288d2aa92be3966b315f6c4392d7834518001b622e086d179df967a55cf'
+            '47c531f9368d3c973c5e14b4e094a9444028d378ee0c5ed4532030c449a7bf8a'
+            '3d0f968647603b98b76ce5455e972646ab0aae69f984b904aa5a48d26e68b906'
+            'd584bf9759bfdafde6d35c75b5a9bc61e7bf6a64f9f8d5aab1116db301c8917f'
+            '5eb0a5daebe70cae8ad5e0c1826c1ce7dc98858985cb9d53d7f870a2e5c9ed52'
+            'a5763bf091157568e7ff98d9385174d6791f846585961f857e8e45771de22ee9'
+            '4b7869a79a1ec3a14b626576c92bb443b59a71d1dfbe3f4ee15b2f90a7b53ab1'
+            'c3e43876b306175c8b2efe98bf85805485cec646691ed0c7d4b53485932d5bfa'
+            '5621b352f2a1014fa983ff8b78dd9332a1c80ca48aa7ff25bc5440f1b3e562bb'
+            'b032dd12986ed51fe740a986b914c7c45e5b39997e5891ad23c5ff6139d19007'
+            'd29c1fc94d07af28fb18ac323732cd034b26e04de2feab6cfdf08776fa624db7'
+            '742e28ecc44aec898d6076c66e2eae9087bd0d7f5fd63b926f0efaa4afa6b257'
+            '5ea42b570fc632376c7d682d9267d3ab931bcc2e926e3bce92d68920f9d99fab'
+            '47e91cfae063b0aad24cc4c5af76514c6a522e9faccd94fe2350cf6c9390f40d'
+            '838cbd0027c9e16258b2718db8a18dd3879ab2e72c480638e0f47973bca56740'
+            '9682ff238ee5cea2fd9c3f01db8532426dc3bec1492fdc701684738f789c5b3f'
+            '421da6e71d5d6a887b50eecaf44441fe91cd744990a54b161c035f5a246c05f5'
+            'da4b779fd75a2cb6bbc05837759838ff6f813a2997c84272ea6b0abe8ab84b60'
+            '72315341c016ba81723194791c7683b45479ea3b847fb74f9588b471964b2c43'
+            '2cc45933fa6bdeb6990b2537c116147023ab3cbf44bf904560ba441a1d0e35f2'
+            'd326f3eeda4aa39c94abcfdbe82d2a501a1d95b3ae5c12ec43d109a6bbe79fb4'
+            '1ba480be79b510331f903a995f374bba7f27e3af9cbbeb6a5d12db78cb44fa17'
+            '4415ebb943f87d96d7fb85ca8bfeb6e72603c3c557fa67b9f3a084ed1cefeee7'
+            '9c2ad761dc2a1171ebb60f87d8912a918cd0b7e5fe021544387021b16e5b184b'
+            '05f298da27263f36af465d95c1cc460983e301ca2307bdb16a3f44fb8769c715')
+backup=(etc/anaconda/anaconda.conf)
+
+prepare() {
+  cd "anaconda-$_tag"
+  for p in "$srcdir"/00*.patch; do patch -Np1 -i "$p"; done
+  # what the patches leave without a user: the kickstart engine, the GTK and Web interfaces, the
+  # Subscription module (RHEL), their D-Bus service files
+  rm -rf pyanaconda/core/kickstart pyanaconda/kickstart.py pyanaconda/modules/boss/kickstart_manager \
+         pyanaconda/ui/gui pyanaconda/ui/webui pyanaconda/modules/subscription \
+         pyanaconda/ui/lib/subscription.py \
+         data/dbus/org.fedoraproject.Anaconda.Modules.Subscription.conf \
+         data/dbus/org.fedoraproject.Anaconda.Modules.Subscription.service
+  # the version file autotools would make from version.py.in
+  sed -e "s/@PACKAGE_VERSION@/$pkgver/g" -e "s/@PACKAGE_RELEASE@/$pkgrel/g" \
+    pyanaconda/version.py.in > pyanaconda/version.py
+  rm pyanaconda/version.py.in
+  # nothing of pykickstart may be left in what is installed
+  ! grep -rIl pykickstart pyanaconda anaconda.py data/dbus data/anaconda.conf scripts/start-module
+}
+
+build() {
+  cd "anaconda-$_tag"
+  python -m compileall -q pyanaconda anaconda.py
+  # the pt_BR catalog: Fedora's, with our own strings first (--use-first)
+  msgcat --use-first "$srcdir/koema-pt_BR.po" "$srcdir/anaconda-l10n-pt_BR-$_l10n.po" \
+    | msgfmt -o "$srcdir/anaconda.mo" -
+}
+
+package() {
+  cd "anaconda-$_tag"
+  local site
+  site=$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+
+  install -d "$pkgdir$site"
+  cp -a pyanaconda "$pkgdir$site/"
+  find "$pkgdir$site/pyanaconda" -name Makefile.am -delete
+  find "$pkgdir$site/pyanaconda" -name __pycache__ -prune -exec rm -rf {} +
+  python -m compileall -q -d "$site/pyanaconda" "$pkgdir$site/pyanaconda"
+
+  # /usr/sbin is a link to /usr/bin on Arch
+  install -Dm755 anaconda.py "$pkgdir/usr/bin/anaconda"
+  install -Dm755 scripts/start-module "$pkgdir/usr/libexec/anaconda/start-module"
+
+  # the D-Bus service files, the permissions of each module and the private bus
+  install -Dm644 -t "$pkgdir/usr/share/anaconda/dbus/services" data/dbus/*.service
+  install -Dm644 -t "$pkgdir/usr/share/anaconda/dbus/confs" data/dbus/org.fedoraproject.Anaconda*.conf
+  install -Dm644 -t "$pkgdir/usr/share/anaconda/dbus" data/dbus/anaconda-bus.conf
+
+  # the text of --help
+  install -Dm644 -t "$pkgdir/usr/share/anaconda" data/anaconda_options.txt
+
+  # the configuration and the profile of KoemaOS (the other distributions' profiles are not shipped)
+  install -Dm644 data/anaconda.conf "$pkgdir/etc/anaconda/anaconda.conf"
+  install -Dm644 "$srcdir/koema.conf" "$pkgdir/etc/anaconda/profile.d/koema.conf"
+  install -dm755 "$pkgdir/etc/anaconda/conf.d"
+  install -Dm644 "$srcdir/20-koema-lvm.cfg" "$pkgdir/etc/libblockdev/3/conf.d/20-koema-lvm.cfg"
+
+  # the TUI in Portuguese (the domain is "anaconda", see pyanaconda/core/i18n.py)
+  install -Dm644 "$srcdir/anaconda.mo" "$pkgdir/usr/share/locale/pt_BR/LC_MESSAGES/anaconda.mo"
+
+  install -Dm644 COPYING "$pkgdir/usr/share/licenses/$pkgname/COPYING"
+}

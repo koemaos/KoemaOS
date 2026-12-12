@@ -1,0 +1,49 @@
+diff --git a/pyanaconda/core/util.py b/pyanaconda/core/util.py
+index 0b91374..5a27216 100644
+--- a/pyanaconda/core/util.py
++++ b/pyanaconda/core/util.py
+@@ -533,6 +533,10 @@ def reload_installer_selinux_policy():
+     with invalid contexts.
+     See: https://issues.redhat.com/browse/RHEL-144456
+     """
++    if not os.path.exists("/usr/sbin/load_policy"):
++        # Koema: no SELinux in the image
++        return
++
+     rc = execWithRedirect("/usr/sbin/load_policy", ["-q"], root='/', log_output=False)
+     if rc == 0:
+         log.info("Reloaded installer SELinux policy for shutdown.")
+diff --git a/pyanaconda/modules/localization/live_keyboard.py b/pyanaconda/modules/localization/live_keyboard.py
+index f6cc917..3df1146 100644
+--- a/pyanaconda/modules/localization/live_keyboard.py
++++ b/pyanaconda/modules/localization/live_keyboard.py
+@@ -33,9 +33,8 @@ def get_live_keyboard_instance():
+     :return: instance of a LiveSystemKeyboardBase based class for the current live environment
+     :rtype: instance of class inherited from LiveSystemKeyboardBase class
+     """
+-    if conf.system.provides_liveuser:
+-        return GnomeShellKeyboard()
+-
++    # Koema: the live system is not GNOME (no gsettings, no liveuser run by pkexec); the keyboard
++    # of the live session is read by the language and keyboard steps
+     return None
+ 
+ 
+diff --git a/pyanaconda/modules/services/installation.py b/pyanaconda/modules/services/installation.py
+index 98811d1..ada805b 100644
+--- a/pyanaconda/modules/services/installation.py
++++ b/pyanaconda/modules/services/installation.py
+@@ -245,6 +245,13 @@ class ConfigureSystemdDefaultTargetTask(Task):
+             log.warning("There is no /etc/systemd/system directory, cannot update default.target!")
+             return
+ 
++        # Koema: a default.target copied from the image stays (greetd needs graphical.target, and
++        # without rpm the check below cannot find the login manager).
++        default_target_path = os.path.join(self._sysroot, 'etc/systemd/system/default.target')
++        if not self._default_target and os.path.islink(default_target_path):
++            log.debug("Keeping the default target of the image.")
++            return
++
+         # If no target has been explicitly set we to switch the default target to graphical.target
+         # ig a graphical login manager has been installed.
+         if not self._default_target:

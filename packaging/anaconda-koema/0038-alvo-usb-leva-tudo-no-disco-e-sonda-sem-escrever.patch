@@ -1,0 +1,236 @@
+Koema (GPL-3.0-or-later): A USB target disk (the bus, not the removable flag) holds the whole system: its own EFI partition (no other disk's is borrowed), GRUB at the removable path with no firmware entry (grub-install --removable --no-nvram), no os-prober; the disk screen marks it "USB" and the plan summary says what that means. And opening the installer writes to no disk: no mount to look for installed systems (a read-only mount replays a dirty ext4 journal), btrfs volumes listed from a read-only mount, the ext minimum size (resize2fs -P) not probed.
+
+diff --git a/pyanaconda/modules/storage/bootloader/efi.py b/pyanaconda/modules/storage/bootloader/efi.py
+index 79d00fe..86c6dda 100644
+--- a/pyanaconda/modules/storage/bootloader/efi.py
++++ b/pyanaconda/modules/storage/bootloader/efi.py
+@@ -199,10 +199,14 @@ class EFIGRUB(EFIBase, GRUB2):
+         used: Arch has no shim and the grub.cfg is in /boot/grub, found by the GRUB image itself.
+         """
+         target = "i386-efi" if self._is_32bit_firmware else "x86_64-efi"
++        grub_args = ["--target=" + target, "--efi-directory=/boot/efi",
++                     "--bootloader-id=" + conf.bootloader.efi_dir]
++        if self.stage1_is_usb:
++            # Koema: the USB disk is self-contained: GRUB at \EFI\BOOT\BOOTX64.EFI of its own EFI partition
++            # and no entry in the firmware of this computer
++            grub_args += ["--removable", "--no-nvram"]
+         rc = util.execWithRedirect(
+-            "grub-install",
+-            ["--target=" + target, "--efi-directory=/boot/efi",
+-             "--bootloader-id=" + conf.bootloader.efi_dir],
++            "grub-install", grub_args,
+             root=conf.target.system_root,
+             env_prune=['MALLOC_PERTURB_']
+         )
+diff --git a/pyanaconda/modules/storage/bootloader/grub2.py b/pyanaconda/modules/storage/bootloader/grub2.py
+index 7ba2f59..d73307e 100644
+--- a/pyanaconda/modules/storage/bootloader/grub2.py
++++ b/pyanaconda/modules/storage/bootloader/grub2.py
+@@ -247,8 +247,10 @@ class GRUB2(BootLoader):
+         defaults.write("GRUB_DISTRIBUTOR=\"KoemaOS\"\n")
+         # Koema: the menu always starts on the first entry, KoemaOS (not on the last system used)
+         defaults.write("GRUB_DEFAULT=0\n")
+-        # Koema: Arch turns os-prober off by default; it lists Windows and the other systems
+-        defaults.write("GRUB_DISABLE_OS_PROBER=false\n")
++        # Koema: Arch turns os-prober off by default; it lists Windows and the other systems. Not on a
++        # USB disk: os-prober mounts the other disks of this computer (a dirty ext4 gets its journal
++        # replayed), and a USB system must start on any computer
++        defaults.write("GRUB_DISABLE_OS_PROBER=%s\n" % ("true" if self.stage1_is_usb else "false"))
+         # the Arch grub adds an entry per firmware boot entry (31_efi_bootnext: network, firmware, Windows
+         # again); the menu is KoemaOS and what os-prober finds
+         defaults.write("GRUB_DISABLE_BOOTNEXT=true\n")
+@@ -399,6 +401,12 @@ class GRUB2(BootLoader):
+ 
+         return super().install_targets
+ 
++    @property
++    def stage1_is_usb(self):
++        """Koema: does the system go to a USB disk (the bus, not the removable flag: a USB SSD is fixed)?"""
++        # blivet says "USB" (the udev ID_BUS=usb in capitals)
++        return str(getattr(getattr(self, "stage1_disk", None), "bus", "")).upper() == "USB"
++
+     # Koema: the BIOS image; the EFI classes say theirs
+     _grub_install_args = ["--target=i386-pc"]
+ 
+diff --git a/pyanaconda/modules/storage/devicetree/root.py b/pyanaconda/modules/storage/devicetree/root.py
+index 23f21f0..16ddd67 100644
+--- a/pyanaconda/modules/storage/devicetree/root.py
++++ b/pyanaconda/modules/storage/devicetree/root.py
+@@ -80,6 +80,11 @@ def find_existing_installations(devicetree):
+     :param devicetree: a device tree to find existing installations in
+     :return: roots of all found installations
+     """
++    # Koema: not looked for. Nothing of KoemaOS uses the roots, and finding them mounts every Linux file
++    # system of every disk (read-only, but a read-only mount replays the journal of a dirty ext4), which
++    # writes to disks the person has not chosen, before the question "Continue?"
++    return []
++
+     try:
+         roots = _find_existing_installations(devicetree)
+         return roots
+diff --git a/pyanaconda/modules/storage/initialization.py b/pyanaconda/modules/storage/initialization.py
+index b1e6b34..f7bcfe1 100644
+--- a/pyanaconda/modules/storage/initialization.py
++++ b/pyanaconda/modules/storage/initialization.py
+@@ -15,11 +15,16 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
++import functools
++
+ from blivet import arch, blockdev, udev
+ from blivet import util as blivet_util
+ from blivet.devicelibs import crypto, lvm
++from blivet.devices import BTRFSVolumeDevice
++from blivet.errors import FSError
+ from blivet.flags import flags as blivet_flags
+ from blivet.formats import get_device_format_class
++from blivet.tasks import fsminsize
+ from blivet.static_data import luks_data
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+@@ -32,6 +37,37 @@ __all__ = ["enable_installer_mode"]
+ log = get_module_logger(__name__)
+ 
+ 
++def _read_only(method):
++    """Koema: run a method of a btrfs volume that only reads with its temporary mounts read-only.
++
++    blivet mounts a btrfs volume it reads (to list its subvolumes) read-write, and that replays the log
++    of a volume that was not closed properly: a write to a disk the person has not chosen.
++    """
++    if getattr(method, "koema_read_only", False):
++        return method
++
++    @functools.wraps(method)
++    def wrapper(self, *args, **kwargs):
++        formats = {id(f): f for f in (self.format, getattr(self, "original_format", None))
++                   if hasattr(f, "mountopts")}.values()
++        saved = [(f, f.mountopts) for f in formats]
++        for f, options in saved:
++            f.mountopts = ",".join(o for o in (options, "ro") if o)
++        try:
++            return method(self, *args, **kwargs)
++        finally:
++            for f, options in saved:
++                f.mountopts = options
++
++    wrapper.koema_read_only = True
++    return wrapper
++
++
++def _no_ext_min_size(self):
++    """Koema: do not probe the minimum size of an ext file system, resize2fs -P may write."""
++    raise FSError("the minimum size of an ext file system is not probed")
++
++
+ def enable_installer_mode():
+     """Configure Blivet for use by Anaconda."""
+     blivet_util.program_log_lock = program_log_lock
+@@ -48,6 +84,13 @@ def enable_installer_mode():
+         blivet_flags.lvm_metadata_backup = False
+         blivet_flags.lvm_devices_file = False
+ 
++    # Koema: opening the installer writes nothing to a disk. blivet asks each ext file system it reads for
++    # its minimum size (resize2fs -P), and resize2fs replays the journal of a dirty one, on any disk of
++    # the computer. Only NTFS is shrunk here, so an ext file system keeps its size as its minimum.
++    fsminsize.Ext2FSMinSize.do_task = _no_ext_min_size
++    BTRFSVolumeDevice.list_subvolumes = _read_only(BTRFSVolumeDevice.list_subvolumes)
++    BTRFSVolumeDevice._get_default_subvolume_id = _read_only(BTRFSVolumeDevice._get_default_subvolume_id)
++
+     # Set the flags.
+     blivet_flags.auto_dev_updates = True
+     blivet_flags.selinux_reset_fcon = True
+diff --git a/pyanaconda/ui/lib/esp.py b/pyanaconda/ui/lib/esp.py
+index d97764b..b6aac51 100644
+--- a/pyanaconda/ui/lib/esp.py
++++ b/pyanaconda/ui/lib/esp.py
+@@ -37,7 +37,7 @@ def find_other_esp(disks, targets):
+ def collect_disks(device_tree, names, keep=()):
+     """The partitions of the disks, as find_other_esp wants them. (GPL-3.0-or-later)
+ 
+-    A removable disk (a USB stick) or a protected one (the installation medium) is not a place for the
++    A removable or USB disk or a protected one (the installation medium) is not a place for the
+     system's EFI files, and is left out (but a disk the installer itself protected, `keep`, stays).
+ 
+     :param device_tree: the proxy of the device tree
+@@ -48,7 +48,7 @@ def collect_disks(device_tree, names, keep=()):
+ 
+     for name in names:
+         disk = DeviceData.from_structure(device_tree.GetDeviceData(name))
+-        if disk.removable or (disk.protected and name not in keep):
++        if disk.removable or disk.attrs.get("bus", "").upper() == "USB" or (disk.protected and name not in keep):
+             continue
+ 
+         found[name] = []
+@@ -60,6 +60,26 @@ def collect_disks(device_tree, names, keep=()):
+     return found
+ 
+ 
++def usb_disks(device_tree, names):
++    """The disks, of those named, that are on the USB bus. (GPL-3.0-or-later)
++
++    The bus, not the removable flag: a USB SSD says it is not removable. A system on a USB disk keeps
++    its own EFI partition and boot loader, and touches nothing of the other disks.
++
++    :param device_tree: the proxy of the device tree
++    :param names: the names of the disks
++    """
++    return [n for n in names
++            if DeviceData.from_structure(device_tree.GetDeviceData(n)).attrs.get("bus", "").upper() == "USB"]
++
++
++def usb_text():
++    """What the summary says when the system goes to a USB disk. (GPL-3.0-or-later)"""
++    return _("The disk is USB: the whole system goes on it, with its own EFI partition and its boot "
++             "loader, so it starts on any computer. The other disks of this computer and the boot "
++             "entries in its firmware are not changed.")
++
++
+ def other_esp_text(disk, partition):
+     """What the summary says about the EFI partition of another disk. (GPL-3.0-or-later)
+ 
+diff --git a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+index 337913a..b0eebc3 100644
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -82,7 +82,7 @@ from pyanaconda.ui.lib.storage import (
+     reset_storage,
+     set_required_passphrase,
+ )
+-from pyanaconda.ui.lib.esp import collect_disks, find_other_esp, other_esp_text
++from pyanaconda.ui.lib.esp import collect_disks, find_other_esp, other_esp_text, usb_disks, usb_text
+ from pyanaconda.ui.lib.mbr import read_table, slots_problem, windows_boot_note
+ from pyanaconda.ui.lib.shrink import room_problem
+ from pyanaconda.ui.tui.shrink import ShrinkScreen
+@@ -333,6 +333,10 @@ class StorageSpoke(NormalTUISpoke):
+         for attr in disk_attrs:
+             format_str += ", %s" % attr
+ 
++        # Koema: a USB disk is marked, to tell it from the internal ones
++        if data.attrs.get("bus", "").upper() == "USB":
++            format_str += ", USB"
++
+         return format_str
+ 
+     def input(self, args, key):
+@@ -516,6 +520,9 @@ class StorageSpoke(NormalTUISpoke):
+             disk, partition = self._other_esp
+             text += "\n\n" + other_esp_text(self._format_disk_info(disk), describe_device(tree, partition))
+ 
++        if usb_disks(self._device_tree, self._selected_disks):
++            text += "\n\n" + usb_text()
++
+         note = windows_boot_note(os.path.exists("/sys/firmware/efi"), actions, before)
+         if note:
+             text += "\n\n" + note
+@@ -628,7 +635,8 @@ class StorageSpoke(NormalTUISpoke):
+         # it is. That disk is seen by the storage (selected) but protected, so nothing is planned on it.
+         old = self._other_esp[0] if self._other_esp else None
+         self._other_esp = None
+-        if os.path.exists("/sys/firmware/efi"):
++        # a USB target keeps its own EFI partition: another disk's is neither used nor mounted
++        if os.path.exists("/sys/firmware/efi") and not usb_disks(self._device_tree, self._selected_disks):
+             self._other_esp = find_other_esp(
+                 collect_disks(self._device_tree, self._available_disks, keep=[old] if old else []),
+                 self._selected_disks)

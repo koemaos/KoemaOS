@@ -1,0 +1,51 @@
+#!/bin/sh
+# KoemaOS: one more menu entry per kernel, "vídeo seguro", which starts with no NVIDIA driver at
+# all (neither the proprietary modules nor nouveau and nova): the screen then comes up on the
+# firmware's framebuffer, and the desktop opens drawn by the processor. It is the way back from a
+# driver that leaves the screen black. The entries are the ones 10_linux makes, with the modules
+# blocked and `koema.video=seguro`, which the login screen reads to say what mode this is.
+# After 10_linux on purpose: the first entry of the menu, the default, stays the normal one.
+#
+# And the automatic way back, by the mark `koema_hw` that koema-hw keeps in GRUB's environment:
+#   teste    a driver or a kernel changed: this boot is a trial. The default is an entry made only
+#            for it, which writes `tentado` and then starts the normal system. Starting anything
+#            else from the menu (another system, the firmware) does not spend the trial.
+#   tentado  the trial started and the mark is still there: the screen never came up (koema-hw
+#            clears the mark when a frame reaches the screen). The default is the safe video.
+#   seguro   koema-hw's check found no driver for a kernel: the default is the safe video.
+# Where GRUB cannot write its environment the trial never becomes `tentado`: no way back, no harm.
+set -e
+blocked=nvidia,nvidia_modeset,nvidia_uvm,nvidia_drm,nouveau,nova_core,nova_drm
+
+entries() { # the entries of 10_linux with these kernel options added
+    GRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX} $1" GRUB_DISABLE_RECOVERY=true GRUB_DISABLE_SUBMENU=true \
+        /etc/grub.d/10_linux 2>/dev/null
+}
+# 10_linux's titles follow the language of whoever runs grub-mkconfig: the kernel's name is taken
+# from the entry's id, which does not.
+renamed() { # title, id prefix
+    sed -e "s/^menuentry '[^']*' \(.*\) 'gnulinux-\([^']*\)-advanced-/menuentry '$1 (\2)' \1 '$2-\2-/" \
+        -e "s/'gnulinux-/'$2-/g"
+}
+first_id() { sed -n "s/^menuentry .* '\($1-[^']*\)'.*/\1/p" | head -n 1; }
+
+# the mark goes to the kernel's command line as GRUB has it when the entry starts
+safe=$(entries "module_blacklist=${blocked} koema.video=seguro koema.motivo=KOEMA_HW_MARK" |
+    renamed "KoemaOS: vídeo seguro" koema-video-seguro | sed 's/KOEMA_HW_MARK/${koema_hw}/')
+trial=$(entries "" | renamed "KoemaOS: teste do driver" koema-teste |
+    sed 's/^\(menuentry .*{\)$/\1\n\tset koema_hw=tentado\n\tsave_env koema_hw/')
+[ -n "$safe" ] || exit 0
+
+cat <<EOF2
+if [ "\${koema_hw}" = "teste" ]; then
+$trial
+set default="$(echo "$trial" | first_id koema-teste)"
+fi
+if [ "\${koema_hw}" = "tentado" ]; then
+set default="$(echo "$safe" | first_id koema-video-seguro)"
+fi
+if [ "\${koema_hw}" = "seguro" ]; then
+set default="$(echo "$safe" | first_id koema-video-seguro)"
+fi
+$safe
+EOF2

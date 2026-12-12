@@ -1,0 +1,39 @@
+# Maintainer: Koema Project
+# For the installer (Anaconda's exception.py imports meh, always: it is the exception handler).
+# From the AUR's python-meh (0.52, GPL, setup.py install, python2 too, libreport a hard
+# dependency): only the source URL scheme. This is 0.53 (what Fedora 45 has, upstream's newest),
+# built by build + installer, and libreport (AUR-only, 2.17) is an optdepend: since 0.52 meh
+# works without it (handler.py: "libreport is not available ... bug reporting disabled"). The
+# GTK dialog (python-meh-gui, meh/ui) is not packaged: the installer's first interface is text.
+# Patched (prepare): dump.py's `import rpm` (to name the package that owns the failing file) raised
+# ImportError out of the crash handler itself, which only catches RPMinfoError; without rpm it now
+# raises RPMinfoError, and Anaconda's handler then falls back on its own values.
+# License: setup.py says GPL-2.0+; COPYING is the GPL v2.
+pkgname=python-meh
+_name=python-meh
+pkgver=0.53
+pkgrel=1
+pkgdesc='Python module for handling exceptions (the library of Anaconda'\''s crash handler)'
+arch=(any)
+url='https://github.com/rhinstaller/python-meh'
+license=(GPL-2.0-or-later)
+depends=(python python-dbus)
+makedepends=(python-build python-installer python-setuptools python-wheel)
+optdepends=('libreport: sending bug reports (AUR)')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/$_name-$pkgver.tar.gz")
+sha256sums=('84dddea4c8ad1c9e54dccd91bb20f1b7886f825e3fde985be849bea78c7dd427')
+
+prepare() {
+  cd "$_name-$_name-$pkgver"
+  sed -i 's/^\( *\)import rpm$/\1try:\n\1    import rpm\n\1except ImportError as e:\n\1    raise RPMinfoError("no rpm module") from e/' meh/dump.py
+}
+
+build() {
+  cd "$_name-$_name-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name-$_name-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+}

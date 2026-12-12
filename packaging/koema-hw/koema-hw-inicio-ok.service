@@ -1,0 +1,8 @@
+[Unit]
+Description=The screen came up: this boot is no longer a trial of the video driver (koema-hw)
+
+[Service]
+Type=oneshot
+# the file stays: without this the path unit would start the service again and again
+RemainAfterExit=yes
+ExecStart=/usr/bin/koema-hw inicio-ok

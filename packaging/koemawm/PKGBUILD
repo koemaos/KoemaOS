@@ -1,0 +1,68 @@
+# Maintainer: Koema Project
+# Builds koemaWM and koemactl from the KoemaDE release v0.1.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
+# the checksum once the tag exists; scripts/build-package.sh koemawm runs it in an Arch container.
+pkgname=koemawm
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='koemaWM, the Koema Wayland window manager, and koemactl, its command line'
+arch=(x86_64)
+url='https://github.com/koemaos/KoemaOS'
+license=(GPL-3.0-or-later MIT)
+# Runtime libraries as `ldd` shows them for the release binaries (and pulled in only by them,
+# not what a library pulls in), plus what koemaWM executes: Xwayland (X11 apps), systemd
+# (loginctl, systemctl --user), dbus (dbus-update-activation-environment).
+depends=(
+  cairo
+  dbus
+  glib2
+  glibc
+  libdisplay-info
+  libinput
+  libxkbcommon
+  mesa
+  pango
+  seatd
+  systemd
+  systemd-libs
+  xorg-xwayland
+)
+makedepends=(cargo gettext git)
+# Rust's release build has no debug info to split out: no koemawm-debug package.
+options=(!debug)
+optdepends=(
+  'koema-shell: the bar, launcher and notifications, started with the session'
+  'koema-lock: the lock screen (Super+Esc, idleness, suspend); without it the session never locks'
+)
+# The KoemaDE release (a tag of koemaos/KoemaDE).
+source=("koema-$pkgver.tar.gz::https://github.com/koemaos/KoemaDE/archive/refs/tags/v$pkgver.tar.gz" koema.desktop koema-session.target)
+sha256sums=('2569cc179e8bf6b3d27c0fd08f9b787ae8f8a045b73ed13fa8f540abf84a8ed2'
+            '3890bfe419113e5146b31565533eff0f1cfb230c675f6f4fecc7c28094610bad'
+            '7e0d4980dc13d8fef9ea55d1f224bae03bb4fef75a710233149983f37069cb03')
+
+prepare() {
+  # the release tarball unpacks into KoemaDE-<version>; the steps below work in koema/
+  [ -d koema ] || mv "KoemaDE-$pkgver" koema
+  cd koema
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd koema
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --release --locked --frozen -p koemawm -p koemactl
+  # the catalogues (English, Spanish) of every program, from po/*.po (GNU gettext, in makedepends)
+  scripts/po.sh mo target/locale
+}
+
+package() {
+  cd koema
+  install -Dm755 target/release/koemawm target/release/koemactl -t "$pkgdir/usr/bin"
+  install -Dm644 "$srcdir/koema.desktop" "$pkgdir/usr/share/wayland-sessions/koema.desktop"
+  install -Dm644 "$srcdir/koema-session.target" "$pkgdir/usr/lib/systemd/user/koema-session.target"
+  install -Dm644 crates/koema-config/example/koemawm.toml -t "$pkgdir/usr/share/koema"
+  install -Dm644 target/locale/en/LC_MESSAGES/koemawm.mo -t "$pkgdir/usr/share/locale/en/LC_MESSAGES"
+  install -Dm644 target/locale/es/LC_MESSAGES/koemawm.mo -t "$pkgdir/usr/share/locale/es/LC_MESSAGES"
+  install -Dm644 LICENSE LICENSES/MIT-smithay.txt -t "$pkgdir/usr/share/licenses/$pkgname"
+}

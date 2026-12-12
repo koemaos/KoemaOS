@@ -1,0 +1,11 @@
+// KoemaOS: quem é administrador (grupo wheel), sentado no computador (sessão ativa e local), muda
+// o fuso, a hora automática e a hora sem digitar a senha, como no Ubuntu (decisão do mantenedor,
+// 2026-12-05). Os outros não são decididos aqui: o pedido de senha do padrão continua. Só as
+// ações do org.freedesktop.timedate1 (set-time, set-timezone, set-local-rtc, set-ntp).
+// O número 60 vem depois do 50-default.rules do polkit, para não ser ofuscado.
+polkit.addRule(function (action, subject) {
+    if (action.id.indexOf("org.freedesktop.timedate1.") === 0 &&
+        subject.active && subject.local && subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});

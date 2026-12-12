@@ -1,0 +1,102 @@
+diff --git a/pyanaconda/ui/lib/storage.py b/pyanaconda/ui/lib/storage.py
+index 6a178f6..aaf7da8 100644
+--- a/pyanaconda/ui/lib/storage.py
++++ b/pyanaconda/ui/lib/storage.py
+@@ -44,12 +44,51 @@ from pyanaconda.modules.common.errors.configuration import (
+     BootloaderConfigurationError,
+     StorageConfigurationError,
+ )
++from pyanaconda.modules.common.structures.storage import DeviceData, DeviceFormatData
+ from pyanaconda.modules.common.structures.validation import ValidationReport
+ from pyanaconda.modules.common.task import sync_run_task
+ 
+ log = get_module_logger(__name__)
+ 
+ 
++def disk_has_data(children, format_type):
++    """Koema: does a disk hold something a person could miss? (GPL-3.0-or-later)
++
++    A partition, or a file system (or RAID, LVM, LUKS...) on the whole disk. An empty disk, or
++    one with only an empty partition table, has no data.
++
++    :param children: the names of the devices on the disk
++    :param format_type: the type of the format of the disk, "" if none
++    """
++    return bool(children) or format_type not in ("", None, "disklabel")
++
++
++def find_disks_with_data(device_tree, disks):
++    """Koema: describe the disks that have data, as "name (what is on it)".
++
++    :param device_tree: the proxy of the device tree
++    :param disks: the names of the disks
++    :return: a list of strings
++    """
++    found = []
++
++    for disk in disks:
++        children = list(DeviceData.from_structure(device_tree.GetDeviceData(disk)).children)
++        format_type = DeviceFormatData.from_structure(device_tree.GetFormatData(disk)).type
++
++        if not disk_has_data(children, format_type):
++            continue
++
++        what = []
++        for child in children:
++            child_format = DeviceFormatData.from_structure(device_tree.GetFormatData(child)).type
++            what.append("%s: %s" % (child, child_format or "?"))
++
++        found.append("%s (%s)" % (disk, ", ".join(what) or format_type))
++
++    return found
++
++
+ def create_partitioning(partitioning_method):
+     """Create a partitioning.
+ 
+diff --git a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+index 6b37700..afe0330 100644
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -68,6 +68,7 @@ from pyanaconda.ui.lib.storage import (
+     apply_partitioning,
+     create_partitioning,
+     filter_disks_by_names,
++    find_disks_with_data,
+     find_partitioning,
+     get_disks_summary,
+     is_passphrase_required,
+@@ -334,12 +335,33 @@ class StorageSpoke(NormalTUISpoke):
+                     ScreenHandler.push_screen_modal(new_spoke)
+                     self._partitioning = new_spoke.partitioning
+                     self.apply()
++
++                    # Koema: never erase a disk that has data without an explicit yes.
++                    if not self._confirm_erase():
++                        self.errors = [_("Nothing was erased. Choose the disk again to go on.")]
++                        return InputState.PROCESSED_AND_REDRAW
++
+                     self.execute()
+ 
+                 return InputState.PROCESSED_AND_CLOSE
+             else:
+                 return super().input(args, key)
+ 
++    def _confirm_erase(self):
++        """Koema: ask before the installation erases the data of the chosen disks."""
++        if self._disk_init_module.InitializationMode == CLEAR_PARTITIONS_NONE:
++            return True
++
++        found = find_disks_with_data(self._device_tree, self._selected_disks)
++        if not found:
++            return True
++
++        text = _("The following disks have data, and ALL of it will be erased by the "
++                 "installation:\n\n  %s\n\nErase the disks and install?\n") % "\n  ".join(found)
++        question_window = YesNoDialog(text)
++        ScreenHandler.push_screen_modal(question_window)
++        return question_window.answer
++
+     def run_dasdfmt_dialog(self, dasd_formatting):
+         """Do DASD formatting if user agrees."""
+         # Prepare text of the dialog.

@@ -1,0 +1,7 @@
+#%PAM-1.0
+# The password of the user who locked the session, checked by the same stack as the login's:
+# pam_unix (through unix_chkpwd, no privilege needed) and pam_faillock, so wrong passwords here
+# count against the account like wrong ones at the login. Nothing else on purpose: not `login`
+# (pam_nologin and pam_shells would lock the owner out during a shutdown) and no account part
+# (an expired password must not keep the owner out of their own session; the login catches it).
+auth       include      system-auth

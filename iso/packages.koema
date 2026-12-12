@@ -1,0 +1,16 @@
+koemaos
+koemaos-keyring
+anaconda-koema
+btrfs-progs
+dosfstools
+e2fsprogs
+cryptsetup
+efibootmgr
+grub
+mkinitcpio
+rsync
+parted
+lvm2
+os-prober
+ntfsprogs
+ntfs-3g

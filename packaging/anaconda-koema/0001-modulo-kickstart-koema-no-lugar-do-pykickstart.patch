@@ -1,0 +1,136 @@
+diff --git a/pyanaconda/core/kickstart_koema.py b/pyanaconda/core/kickstart_koema.py
+new file mode 100644
+index 0000000..49c9241
+--- /dev/null
++++ b/pyanaconda/core/kickstart_koema.py
+@@ -0,0 +1,130 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++#
++# Koema: what the installer used to take from pykickstart (GPL-2.0-only), written here
++# so the installer does not carry that library (ADR 0009). Only the names the installer
++# still uses: some constants, the exceptions, empty "specifications" and two small
++# stand-in classes. No kickstart file is read or written.
++#
++# The numbers are internal to the installer (they cross its own D-Bus API, but only
++# between its own modules and its text interface). The ones the installer documents
++# itself (reboot action, script type) have the values its docstrings give.
++#
++# Copyright (C) 2026 Koema Project.
++
++# What to do when the installation ends (documented in structures/reboot.py).
++KS_WAIT = 0
++KS_REBOOT = 1
++KS_SHUTDOWN = 2
++
++# Script types (documented in modules/runtime/scripts/scripts_interface.py).
++KS_SCRIPT_PRE = 0
++KS_SCRIPT_POST = 1
++KS_SCRIPT_TRACEBACK = 2
++KS_SCRIPT_PREINSTALL = 3
++KS_SCRIPT_ONERROR = 4
++
++# Automatic partitioning schemes (read by name from the configuration).
++AUTOPART_TYPE_BTRFS = 0
++AUTOPART_TYPE_LVM = 1
++AUTOPART_TYPE_LVM_THINP = 2
++AUTOPART_TYPE_PLAIN = 3
++AUTOPART_TYPE_STRATIS = 4
++
++# Which partitions to clear.
++CLEARPART_TYPE_ALL = 0
++CLEARPART_TYPE_LINUX = 1
++CLEARPART_TYPE_NONE = 2
++CLEARPART_TYPE_LIST = 3
++
++# SELinux states (SELINUX_DEFAULT, -1, is in core/constants.py).
++SELINUX_DISABLED = 0
++SELINUX_ENFORCING = 1
++SELINUX_PERMISSIVE = 2
++
++# Secure boot on s390x (zipl).
++SECURE_BOOT_AUTO = 0
++SECURE_BOOT_ENABLED = 1
++SECURE_BOOT_DISABLED = 2
++
++# What to do on the first boot of the installed system.
++FIRSTBOOT_DEFAULT = 0
++FIRSTBOOT_SKIP = 1
++FIRSTBOOT_RECONFIG = 2
++
++# When to take a snapshot.
++SNAPSHOT_WHEN_POST_INSTALL = "post-install"
++SNAPSHOT_WHEN_PRE_INSTALL = "pre-install"
++
++# Bind a network connection to the MAC address.
++BIND_TO_MAC = "mac"
++
++# Display mode: text.
++DISPLAY_MODE_TEXT = 2
++
++
++class KickstartError(Exception):
++    """Base error of the (absent) kickstart support."""
++
++    def __init__(self, msg="", lineno=None):
++        super().__init__(msg)
++        self.message = msg
++        self.lineno = lineno
++
++
++class KickstartParseError(KickstartError):
++    """An error in the data of a command."""
++
++
++class KickstartParseWarning(UserWarning):
++    """A warning about the data of a command."""
++
++
++class KickstartSpecification:
++    """The kickstart specification of a module: always empty here."""
++
++    version = None
++    commands = {}
++    commands_data = {}
++    sections = {}
++    sections_data = {}
++    addons = {}
++
++
++class NoKickstartSpecification(KickstartSpecification):
++    """Specification for no kickstart data."""
++
++
++class DeprecatedCommand:
++    """Stand-in for a command the kickstart no longer accepts."""
++
++
++class Certificate:
++    """A certificate to import (the fields the security module fills)."""
++
++    def __init__(self, filename="", cert="", dir="", type=""):  # pylint: disable=redefined-builtin
++        self.filename = filename
++        self.cert = cert
++        self.dir = dir
++        self.type = type
++
++
++class KickstartDataStandIn:
++    """The 'ksdata' of the client: no command, no script, nothing read from a file.
++
++    Any attribute that is read gives another stand-in that is false and empty, so code
++    that asks ksdata.something.other gets an inert answer.
++    """
++
++    def __getattr__(self, name):
++        if name.startswith("__"):
++            raise AttributeError(name)
++        return KickstartDataStandIn()
++
++    def __bool__(self):
++        return False
++
++    def __iter__(self):
++        return iter(())
++
++    def __len__(self):
++        return 0

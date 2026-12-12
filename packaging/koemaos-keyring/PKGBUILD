@@ -1,0 +1,21 @@
+# Maintainer: Koema Project
+# The public key of the koemaos package repository, as archlinux-keyring does for Arch's: pacman
+# trusts it once the package is installed (pacman-key --populate koemaos). The key files are the
+# committed public parts of the real keys: the primary with its
+# signing subkey, and the emergency key.
+pkgname=koemaos-keyring
+pkgver=1
+pkgrel=1
+pkgdesc='KoemaOS: the public key of its package repository'
+arch=(any)
+url='https://github.com/koemaos/KoemaOS'
+license=(GPL-3.0-or-later)
+install=koemaos-keyring.install
+source=(koemaos.gpg koemaos-trusted koemaos-revoked)
+sha256sums=(0b2a4be8d10fe474ddbe9ef691e620a4c105fb53fe8de5310b1dcaf9f1ba1fc1
+            a9ea75723efdbf55520e06e999f8ab990c11afcd2cc3d9a7f861a2a8e96ae589
+            e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
+
+package() {
+  install -Dm644 koemaos.gpg koemaos-trusted koemaos-revoked -t "$pkgdir/usr/share/pacman/keyrings"
+}

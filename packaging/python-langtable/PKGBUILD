@@ -1,0 +1,33 @@
+# Maintainer: Koema Project
+# For the installer (Anaconda 45.30 needs langtable >= 0.0.60 for its localization module). The
+# AUR's python-langtable is 0.0.51 (older, orphaned, setup.py install, a python-setuptools runtime
+# dependency): nothing taken from it but the idea; this is the PyPI sdist of 0.0.71 built by
+# build + installer.
+# License: setup.py and PKG-INFO say GPL-3.0-or-later (COPYING is the GPL v3); the README says the
+# translations come from CLDR under the Unicode license (unicode-license.txt, "MIT" in Fedora's
+# words). Its text is the old Unicode data files agreement ("Copyright 1991-2013"), which has no
+# exact SPDX id (Unicode-DFS-2015/2016 differ in the year line), so it is a LicenseRef and the
+# file is installed.
+pkgname=python-langtable
+_name=langtable
+pkgver=0.0.71
+pkgrel=1
+pkgdesc='Guessing reasonable defaults for locale, keyboard layout, territory and language'
+arch=(any)
+url='https://github.com/mike-fabian/langtable'
+license=(GPL-3.0-or-later LicenseRef-Unicode-DFS-2013)
+depends=(python)
+makedepends=(python-build python-installer python-setuptools python-wheel)
+source=("https://files.pythonhosted.org/packages/5b/00/38ddba0c45ef10d801cdb341841f518c5b6943a33a00ad4d8adfe3bc9d30/$_name-$pkgver.tar.gz")
+sha256sums=('f9d39c06d5182ea14eb4576bf1da8875af1d44efb166e55d6865b3b59b8ac617')
+
+build() {
+  cd "$_name-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 unicode-license.txt -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

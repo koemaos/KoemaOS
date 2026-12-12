@@ -1,0 +1,525 @@
+Koema (GPL-3.0-or-later): A second KoemaOS on an EFI partition that already holds one does not write over it: its GRUB goes in the first free folder (koemaos, koemaos-2, ...) with a firmware entry of the same name (last in the boot order, so the first KoemaOS still starts the computer), the KoemaOS whose disk is gone does not hold its folder, the plan summary says the other KoemaOS is kept, and the menu lists it as "Another KoemaOS (EFI/<folder>)".
+diff --color -ruN --no-dereference -x '*.orig' -x __pycache__ a/pyanaconda/core/koemaos_efi.py b/pyanaconda/core/koemaos_efi.py
+--- a/pyanaconda/core/koemaos_efi.py	1969-12-31 21:00:00.000000000 -0300
++++ b/pyanaconda/core/koemaos_efi.py	2026-12-08 21:39:33.600508764 -0300
+@@ -0,0 +1,266 @@
++# Koema: more than one KoemaOS on one EFI partition. (GPL-3.0-or-later)
++#
++# grub-install puts GRUB in EFI/<bootloader-id> of the EFI partition and the firmware entry is named
++# <bootloader-id>; with "koemaos" a second KoemaOS on the same EFI partition (the first one's disk, or
++# any other) wrote over the first one's GRUB and took its entry. Here the id is the first free one:
++# koemaos, koemaos-2, koemaos-3... A KoemaOS that is gone (its disk erased) does not hold its id.
++import os
++import re
++import subprocess
++import tempfile
++from contextlib import contextmanager
++
++from pyanaconda.core import util
++
++BASE = "koemaos"
++_FOLDER = re.compile(r"koemaos(?:-(?:[2-9]|[1-9][0-9]+))?$")
++# what grub-install embeds in the GRUB image when the /boot of the system is on another disk than the
++# EFI partition; on the same disk the image says "(,gptN)/grub" and names no UUID
++_BOOT_UUID = re.compile(rb"search\.fs_uuid\s+([0-9A-Fa-f-]+)\s+root")
++_BOOT_PARTITION = re.compile(rb"\(,(?:gpt|msdos)([0-9]+)\)/grub")
++_ENTRY = re.compile(r"^Boot[0-9A-Fa-f]{4}\*? (koemaos(?:-[2-9]|-[1-9][0-9]+)?)\t.*HD\(\d+,GPT,([0-9a-fA-F-]+),")
++GRUB_SCRIPT = "/etc/grub.d/41_koemaos"
++
++
++def efi_id(number):
++    """The bootloader id (folder and firmware entry) of the number-th KoemaOS. (GPL-3.0-or-later)"""
++    return BASE if number == 1 else "%s-%d" % (BASE, number)
++
++
++def boot_uuid(path):
++    """What the GRUB image at path says about the system it starts. (GPL-3.0-or-later)
++
++    :return: None when there is no file, the UUID of the /boot file system it searches for, "#N" when it
++             names the N-th partition of the disk it is on, or "" when it names neither (not told apart)
++    """
++    try:
++        with open(path, "rb") as image:
++            data = image.read()
++    except OSError:
++        return None
++
++    found = _BOOT_UUID.search(data)
++    if found:
++        return found.group(1).decode()
++
++    found = _BOOT_PARTITION.search(data)
++    return "#" + found.group(1).decode() if found else ""
++
++
++def read_folders(esp_dir):
++    """The KoemaOS folders of a mounted EFI partition: {id: boot_uuid of its grubx64.efi}. (GPL-3.0-or-later)"""
++    try:
++        names = os.listdir(os.path.join(esp_dir, "EFI"))
++    except OSError:
++        return {}
++
++    return {n: boot_uuid(os.path.join(esp_dir, "EFI", n, "grubx64.efi")) for n in names if _FOLDER.match(n)}
++
++
++def read_entries(listing, partition_exists):
++    """The ids of the KoemaOS firmware entries that point at an existing partition, as {id: partuuid}.
++
++    :param listing: the output of `efibootmgr -v`
++    :param partition_exists: function(partuuid) -> bool, is there such a partition now
++    """
++    found = {}
++    for line in listing.splitlines():
++        match = _ENTRY.match(line)
++        if match and partition_exists(match.group(2)):
++            found[match.group(1)] = match.group(2).lower()
++
++    return found
++
++
++def pick(folders, entries, uuid_alive, own_partuuid=None):
++    """The id for the new KoemaOS and the ids that stay. (GPL-3.0-or-later)
++
++    An id is taken when its folder holds a GRUB image whose system is still there (or that tells nothing:
++    left alone), or when a firmware entry of that name points to another existing EFI partition (the
++    entries of the name are deleted before grub-install, so that one would be lost). A folder whose system is gone is reused.
++
++    :param folders: {id: boot_uuid} from read_folders
++    :param entries: {id: partuuid} from read_entries
++    :param uuid_alive: function(uuid) -> bool, is the file system with that UUID still there
++    :param own_partuuid: the PARTUUID of the EFI partition used (its own entries do not count)
++    :return: (the new id, [the ids of the KoemaOS that stay])
++    """
++    kept = {n for n, uuid in folders.items() if uuid is not None and (uuid == "" or uuid_alive(uuid))}
++    kept |= {n for n, partuuid in entries.items() if partuuid != (own_partuuid or "").lower()}
++
++    number = 1
++    while efi_id(number) in kept:
++        number += 1
++
++    return efi_id(number), sorted(kept, key=lambda n: (len(n), n))
++
++
++def _slots(listing):
++    """(the BootOrder as a list of slot numbers, {slot number: label}) of the output of `efibootmgr`."""
++    order, labels = [], {}
++    for line in listing.splitlines():
++        if line.startswith("BootOrder:"):
++            order = [n.strip().upper() for n in line.split(":", 1)[1].split(",") if n.strip()]
++            continue
++        match = re.match(r"^Boot([0-9A-Fa-f]{4})\*? ([^\t]*)", line)
++        if match:
++            labels[match.group(1).upper()] = match.group(2).strip()
++
++    return order, labels
++
++
++def slots_named(listing, label):
++    """The slots (as "0009") of the firmware entries with this label, in the output of `efibootmgr`."""
++    return [slot for slot, name in _slots(listing)[1].items() if name == label]
++
++
++def boot_order(before, after, efi_dir):
++    """The BootOrder to set after grub-install when another KoemaOS stays, as "0002,0009", or None. (GPL-3.0-or-later)
++
++    The order of before, with the new entry (label efi_dir) where the old one of that name was, or last
++    when the name is new; entries that are gone leave it, ones nobody knew go last.
++
++    :param before: `efibootmgr` before grub-install
++    :param after: `efibootmgr` after it
++    """
++    order_before, labels_before = _slots(before)
++    order_after, labels_after = _slots(after)
++    new = [n for n, label in labels_after.items() if label == efi_dir]
++    result = []
++    for slot in order_before:
++        if labels_before.get(slot) == efi_dir:
++            result += [n for n in new if n not in result]  # the entry of that name was replaced: same place
++        elif slot in labels_after and labels_after[slot] == labels_before.get(slot):
++            result.append(slot)
++
++    result += [n for n in new if n not in result]
++    result += [n for n in order_after if n not in result]
++    return ",".join(result) if result and result != order_after else None
++
++
++def uuid_alive(uuid, gone=()):
++    """Is the file system with this UUID on this computer, and not in `gone` (the UUIDs the plan erases)."""
++    if uuid.startswith("#"):  # the number of a partition: told apart by partition_alive
++        return True
++
++    wanted = uuid.lower()
++    if wanted in (g.lower() for g in gone):
++        return False
++
++    try:
++        return wanted in (n.lower() for n in os.listdir("/dev/disk/by-uuid"))
++    except OSError:
++        return True
++
++
++def partition_exists(partuuid):
++    return os.path.exists("/dev/disk/by-partuuid/" + partuuid.lower())
++
++
++def partition_name(device, number):
++    """The name of the number-th partition of the disk that holds the partition `device`, None if none."""
++    block = os.path.realpath("/sys/class/block/" + os.path.basename(device))
++    disk = os.path.dirname(block)
++    for name in os.listdir(disk):
++        try:
++            with open(os.path.join(disk, name, "partition")) as f:
++                if int(f.read()) == number:
++                    return name
++        except (OSError, ValueError):
++            continue
++
++    return None
++
++
++def partition_alive(device, number, own_boot_uuid="", gone_names=()):
++    """Is there still a system in the number-th partition of the disk of the EFI partition `device`?
++
++    The image of a KoemaOS whose /boot is on the disk of its EFI partition names the partition by its
++    number. That partition is not a system any more when the plan erases it, or when it is the /boot of the
++    system being installed (the new one took the number: its image is the one that will be written).
++
++    :param gone_names: the names of the partitions the plan erases
++    :param own_boot_uuid: the UUID of the /boot of the system being installed, "" before it is made
++    """
++    try:
++        name = partition_name(device, number)
++        if name is None or name in gone_names:
++            return False
++
++        return not (own_boot_uuid and uuid_of("/dev/" + name).lower() == own_boot_uuid.lower())
++    except OSError:
++        return True
++
++
++def choose(esp_dir, own_partuuid=None, gone=(), gone_partitions=(), relative=None):
++    """Pick the id for the KoemaOS being installed on the EFI partition mounted at esp_dir (None: a new one).
++
++    :param gone: the UUIDs of the file systems the plan erases (the summary asks before it is done)
++    :param gone_partitions: the PARTUUIDs of the partitions it erases
++    :param relative: function(number) -> bool, is there a system in the number-th partition of the EFI
++                     partition's disk (for the images that name it so); None: there is
++    :return: (the new id, [the ids that stay])
++    """
++    erased = {g.lower() for g in gone_partitions}
++    try:
++        listing = util.execWithCapture("efibootmgr", ["-v"])
++    except OSError:
++        listing = ""
++
++    return pick(read_folders(esp_dir) if esp_dir else {},
++                read_entries(listing or "", lambda partuuid: partuuid.lower() not in erased and partition_exists(partuuid)),
++                lambda uuid: relative(int(uuid[1:])) if relative and uuid.startswith("#") else uuid_alive(uuid, gone),
++                own_partuuid)
++
++
++def uuid_of(device):
++    """The file system UUID of a device, "" when it has none."""
++    try:
++        return util.execWithCapture("blkid", ["-s", "UUID", "-o", "value", device]).strip()
++    except OSError:
++        return ""
++
++
++def partuuid_of(device):
++    """The PARTUUID of a partition, "" when it has none (an MBR disk)."""
++    try:
++        return util.execWithCapture("blkid", ["-s", "PARTUUID", "-o", "value", device]).strip()
++    except OSError:
++        return ""
++
++
++@contextmanager
++def mounted(device):
++    """Mount an EFI partition read-only (nothing is written to it) for a moment: yields the directory."""
++    with tempfile.TemporaryDirectory() as directory:
++        subprocess.run(["mount", "-t", "vfat", "-o", "ro,nodev,noexec,nosuid", device, directory],
++                       check=True, capture_output=True)
++        try:
++            yield directory
++        finally:
++            subprocess.run(["umount", directory], check=False, capture_output=True)
++
++
++def grub_script(own_id):
++    """The /etc/grub.d script that lists the other KoemaOS of the EFI partition in the menu. (GPL-3.0-or-later)
++
++    It looks at the folders when grub-mkconfig runs, so a KoemaOS that was removed leaves the menu by
++    itself. The entries say the folder, which is what tells them apart from this one.
++    """
++    return """#!/bin/sh
++# Koema: the other KoemaOS on this EFI partition. This system is EFI/%s.
++for dir in /boot/efi/EFI/koemaos /boot/efi/EFI/koemaos-*; do
++    [ -f "$dir/grubx64.efi" ] || continue
++    id=${dir##*/}
++    [ "$id" = "%s" ] && continue
++    cat <<EOF
++menuentry 'Another KoemaOS (EFI/$id)' --class koemaos --class os {
++    insmod part_gpt
++    insmod fat
++    insmod chain
++    search --no-floppy --file --set=root /EFI/$id/grubx64.efi
++    chainloader /EFI/$id/grubx64.efi
++}
++EOF
++done
++""" % (own_id, own_id)
+diff --color -ruN --no-dereference -x '*.orig' -x __pycache__ a/pyanaconda/modules/storage/bootloader/efi.py b/pyanaconda/modules/storage/bootloader/efi.py
+--- a/pyanaconda/modules/storage/bootloader/efi.py	2026-12-08 19:58:04.169235460 -0300
++++ b/pyanaconda/modules/storage/bootloader/efi.py	2026-12-08 21:39:33.600564790 -0300
+@@ -19,7 +19,7 @@
+ import re
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+-from pyanaconda.core import util
++from pyanaconda.core import koemaos_efi, util
+ from pyanaconda.core.configuration.anaconda import conf
+ from pyanaconda.core.i18n import _
+ from pyanaconda.core.kernel import kernel_arguments
+@@ -199,12 +199,18 @@
+         used: Arch has no shim and the grub.cfg is in /boot/grub, found by the GRUB image itself.
+         """
+         target = "i386-efi" if self._is_32bit_firmware else "x86_64-efi"
+-        grub_args = ["--target=" + target, "--efi-directory=/boot/efi",
+-                     "--bootloader-id=" + conf.bootloader.efi_dir]
++        efi_dir = conf.bootloader.efi_dir
++        grub_args = ["--target=" + target, "--efi-directory=/boot/efi"]
+         if self.stage1_is_usb:
+             # Koema: the USB disk is self-contained: GRUB at \EFI\BOOT\BOOTX64.EFI of its own EFI partition
+             # and no entry in the firmware of this computer
+-            grub_args += ["--removable", "--no-nvram"]
++            grub_args += ["--bootloader-id=" + efi_dir, "--removable", "--no-nvram"]
++        else:
++            # Koema: a KoemaOS that is already there keeps its folder and its entry; this one gets the
++            # first free id (koemaos, koemaos-2, ...)
++            efi_dir, kept = self._free_efi_dir()
++            grub_args += ["--bootloader-id=" + efi_dir]
++            order_before = self._clear_entries(efi_dir)
+         rc = util.execWithRedirect(
+             "grub-install", grub_args,
+             root=conf.target.system_root,
+@@ -213,6 +219,70 @@
+         if rc:
+             raise BootLoaderError("boot loader install failed")
+ 
++        if not self.stage1_is_usb:
++            self._write_other_koemaos_script(efi_dir)
++            if kept:
++                self._keep_boot_order(order_before, efi_dir)
++
++    def _free_efi_dir(self):
++        """Koema: the folder and firmware entry name for this KoemaOS on the EFI partition in use.
++
++        The installer runs the boot loader install again after the initramfs is made: the second time
++        this system's own folder must not look like another KoemaOS, so the first choice stays.
++        """
++        if getattr(self, "_koemaos_choice", None):
++            return self._koemaos_choice
++
++        root = conf.target.system_root
++        try:
++            partuuid = util.execWithCapture(
++                "findmnt", ["-n", "-o", "PARTUUID", "--target", join_paths(root, "/boot/efi")]).strip()
++        except OSError:
++            partuuid = ""
++
++        try:
++            esp_device = util.execWithCapture(
++                "findmnt", ["-n", "-o", "SOURCE", "--target", join_paths(root, "/boot/efi")]).strip()
++            own_boot = util.execWithCapture(
++                "findmnt", ["-n", "-o", "UUID", "--target", join_paths(root, "/boot")]).strip()
++        except OSError:
++            esp_device, own_boot = "", ""
++
++        efi_dir, kept = koemaos_efi.choose(
++            join_paths(root, "/boot/efi"), partuuid,
++            relative=lambda number: koemaos_efi.partition_alive(esp_device, number, own_boot))
++        log.info("efi.py: the KoemaOS of this EFI partition is %s, kept: %s", efi_dir, kept)
++        self._koemaos_choice = (efi_dir, kept)
++        return self._koemaos_choice
++
++    def _clear_entries(self, efi_dir):
++        """Koema: delete the firmware entries named efi_dir before grub-install makes its own. A KoemaOS
++        installed over the old one has another EFI partition (another GUID), and with an entry of the name
++        there grub-install makes none: the old one would stay, pointing at a partition that is gone.
++        :return: `efibootmgr` before that
++        """
++        listing = util.execWithCapture("efibootmgr", []) or ""
++        for slot in koemaos_efi.slots_named(listing, efi_dir):
++            if util.execWithRedirect("efibootmgr", ["-b", slot, "-B"]):
++                log.warning("efi.py: could not delete the firmware entry Boot%s (%s)", slot, efi_dir)
++
++        return listing
++
++    def _keep_boot_order(self, before, efi_dir):
++        """Koema: grub-install puts its entry first; with a KoemaOS that stays the boot order is the one it
++        had (the new entry last), so the computer starts the way it did until the person chooses the new one."""
++        order = koemaos_efi.boot_order(before, util.execWithCapture("efibootmgr", []), efi_dir)
++        if order and util.execWithRedirect("efibootmgr", ["-o", order]):
++            log.warning("efi.py: could not restore the boot order %s", order)
++
++    def _write_other_koemaos_script(self, efi_dir):
++        """Koema: the menu lists the other KoemaOS of the EFI partition (grub-mkconfig runs the script)."""
++        path = join_paths(conf.target.system_root, koemaos_efi.GRUB_SCRIPT)
++        with open(path, "w") as script:
++            script.write(koemaos_efi.grub_script(efi_dir))
++
++        os.chmod(path, 0o755)
++
+ 
+ class EFISystemdBoot(EFIBase, SystemdBoot):
+     """EFI Systemd-boot"""
+diff --color -ruN --no-dereference -x '*.orig' -x __pycache__ a/pyanaconda/ui/lib/esp.py b/pyanaconda/ui/lib/esp.py
+--- a/pyanaconda/ui/lib/esp.py	2026-12-08 19:58:04.169407896 -0300
++++ b/pyanaconda/ui/lib/esp.py	2026-12-08 20:29:06.720286103 -0300
+@@ -80,14 +80,31 @@
+              "entries in its firmware are not changed.")
+ 
+ 
+-def other_esp_text(disk, partition):
++def other_esp_text(disk, partition, efi_dir="koemaos", first=True):
+     """What the summary says about the EFI partition of another disk. (GPL-3.0-or-later)
+ 
+     :param disk: a description of the disk
+     :param partition: a description of the partition
++    :param efi_dir: the folder of this KoemaOS in that partition (koemaos, or koemaos-2 when one is there)
++    :param first: is the boot entry first in the boot order (not when another KoemaOS stays)
+     """
+     return _("The EFI partition of another disk is used: %(partition)s, on the disk %(disk)s. It is "
+-             "NOT formatted. On that disk only this changes: the folder EFI/koemaos is added to that "
+-             "partition and the KoemaOS boot entry is written to the firmware (first in the boot "
+-             "order). The rest of that disk (its partitions, its system, its files) stays as it is.") % {
+-                 "partition": partition, "disk": disk}
++             "NOT formatted. On that disk only this changes: the folder EFI/%(folder)s is added to that "
++             "partition and the KoemaOS boot entry is written to the firmware%(order)s. The rest of that "
++             "disk (its partitions, its system, its files) stays as it is.") % {
++                 "partition": partition, "disk": disk, "folder": efi_dir,
++                 "order": _(" (first in the boot order)") if first else ""}
++
++
++def other_koemaos_text(others, efi_dir):
++    """What the summary says when a KoemaOS is already on this computer's EFI partition. (GPL-3.0-or-later)
++
++    :param others: the ids (folder and firmware entry) of the KoemaOS that stay
++    :param efi_dir: the id of the one being installed
++    """
++    return _("A KoemaOS is already in this EFI partition (%(others)s) and it is kept as it is. The new "
++             "one goes in its own folder, EFI/%(folder)s, with the boot entry %(folder)s in the "
++             "firmware, last in the boot order: the computer keeps starting the KoemaOS it started "
++             "before, and to start the new one you choose %(folder)s in the boot menu of the "
++             "firmware. The boot menu of the new one lists the other as \"Another KoemaOS\".") % {
++                 "others": ", ".join("EFI/" + n for n in others), "folder": efi_dir}
+diff --color -ruN --no-dereference -x '*.orig' -x __pycache__ a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+--- a/pyanaconda/ui/tui/spokes/storage.py	2026-12-08 19:58:04.169469878 -0300
++++ b/pyanaconda/ui/tui/spokes/storage.py	2026-12-08 21:39:33.600725686 -0300
+@@ -17,6 +17,7 @@
+ # Red Hat, Inc.
+ #
+ import os
++import subprocess
+ from collections import OrderedDict
+ 
+ from blivet.size import Size
+@@ -46,6 +47,7 @@
+     WARNING_NO_DISKS_SELECTED,
+     SecretType,
+ )
++from pyanaconda.core import koemaos_efi
+ from pyanaconda.core.i18n import N_, _
+ from pyanaconda.core.storage import get_supported_autopart_choices
+ from pyanaconda.core.threads import thread_manager
+@@ -82,7 +84,8 @@
+     reset_storage,
+     set_required_passphrase,
+ )
+-from pyanaconda.ui.lib.esp import collect_disks, find_other_esp, other_esp_text, usb_disks, usb_text
++from pyanaconda.ui.lib.esp import (collect_disks, find_other_esp, other_esp_text, other_koemaos_text, usb_disks,
++                                   usb_text)
+ from pyanaconda.ui.lib.mbr import read_table, slots_problem, windows_boot_note
+ from pyanaconda.ui.lib.shrink import room_problem
+ from pyanaconda.ui.tui.shrink import ShrinkScreen
+@@ -486,6 +489,40 @@
+ 
+         return True
+ 
++    def _koemaos_efi(self, esp, actions):
++        """Koema: the folder this KoemaOS gets on the EFI partition `esp` (None: a new one) and the folders
++        or entries of the KoemaOS that stay, as (folder, [ids]). Nothing is written: the partition is mounted
++        read-only for a moment.
++        """
++        if not os.path.exists("/sys/firmware/efi") or usb_disks(self._device_tree, self._selected_disks):
++            return koemaos_efi.BASE, []
++
++        # the file systems the plan erases are not there any more when the installation runs
++        gone, gone_partitions = [], []
++        for name in dict.fromkeys(n for kind, _object, n in actions if kind == "destroy"):
++            uuid = koemaos_efi.uuid_of("/dev/" + name)
++            partuuid = koemaos_efi.partuuid_of("/dev/" + name)
++            if uuid:
++                gone.append(uuid)
++            if partuuid:
++                gone_partitions.append(partuuid)
++
++        log.info("Koema: the file systems the plan erases: %s, the partitions: %s", gone, gone_partitions)
++
++        try:
++            if not esp:
++                return koemaos_efi.choose(None, None, gone, gone_partitions)
++
++            device = "/dev/" + esp
++            erased = {n for kind, _object, n in actions if kind == "destroy"}
++            with koemaos_efi.mounted(device) as directory:
++                return koemaos_efi.choose(
++                    directory, koemaos_efi.partuuid_of(device), gone, gone_partitions,
++                    relative=lambda number: koemaos_efi.partition_alive(device, number, "", erased))
++        except (OSError, subprocess.SubprocessError) as e:
++            log.warning("Could not look for a KoemaOS in the EFI partition: %s", e)
++            return koemaos_efi.BASE, []
++
+     def _confirm_plan(self, before):
+         """Koema: show what the installation does to the disks and ask before it does it.
+ 
+@@ -503,22 +540,35 @@
+                 continue
+ 
+         # an EFI partition that stays: the installer only adds its folder to it
++        kept_esp = None
+         for name in before:
+             if name in after or any(t == "destroy" and n == name for t, _o, n in actions):
+                 continue
+             try:
+                 if DeviceFormatData.from_structure(
+                         tree.GetFormatData(name)).attrs.get("mount-point") == "/boot/efi":
+-                    before[name] += " " + _("(the EFI partition is used as it is: only the "
+-                                            "folder EFI/koemaos is added)")
++                    kept_esp = name
+             except DBusError:
+                 continue
+ 
++        # a KoemaOS already in that EFI partition (or its entry in the firmware) stays: this one gets
++        # the next free folder
++        efi_dir, other_koemaos = self._koemaos_efi(
++            self._other_esp[1] if self._other_esp else kept_esp, actions)
++
++        if kept_esp:
++            before[kept_esp] += " " + _("(the EFI partition is used as it is: only the "
++                                        "folder EFI/%s is added)") % efi_dir
++
+         text = summarize_plan(actions, before, after)
+ 
+         if self._other_esp:
+             disk, partition = self._other_esp
+-            text += "\n\n" + other_esp_text(self._format_disk_info(disk), describe_device(tree, partition))
++            text += "\n\n" + other_esp_text(
++                self._format_disk_info(disk), describe_device(tree, partition), efi_dir, not other_koemaos)
++
++        if other_koemaos:
++            text += "\n\n" + other_koemaos_text(other_koemaos, efi_dir)
+ 
+         if usb_disks(self._device_tree, self._selected_disks):
+             text += "\n\n" + usb_text()

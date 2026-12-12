@@ -1,0 +1,381 @@
+diff --git a/anaconda.py b/anaconda.py
+index 1a22afd..27a6418 100755
+--- a/anaconda.py
++++ b/anaconda.py
+@@ -53,7 +53,7 @@ def exitHandler():
+     if not conf.system.can_reboot:
+         return
+ 
+-    from pykickstart.constants import KS_SHUTDOWN, KS_WAIT
++    from pyanaconda.core.kickstart_koema import KS_SHUTDOWN, KS_WAIT
+ 
+     # On live OS with no explicit reboot/shutdown request,
+     # just exit anaconda and return to the live desktop.
+@@ -579,7 +579,7 @@ if __name__ == "__main__":
+     startup_utils.initialize_first_boot_action()
+ 
+     # Create pre-install snapshots
+-    from pykickstart.constants import SNAPSHOT_WHEN_PRE_INSTALL
++    from pyanaconda.core.kickstart_koema import SNAPSHOT_WHEN_PRE_INSTALL
+ 
+     from pyanaconda.kickstart import check_kickstart_error
+     from pyanaconda.modules.common.constants.objects import SNAPSHOT
+diff --git a/pyanaconda/argument_parsing.py b/pyanaconda/argument_parsing.py
+index 73efeac..050268a 100644
+--- a/pyanaconda/argument_parsing.py
++++ b/pyanaconda/argument_parsing.py
+@@ -533,7 +533,7 @@ def getArgumentParser(version_string, boot_cmdline=None):
+     ap.add_argument("--virtiolog", metavar="/dev/virtio-ports/NAME", default=VIRTIO_PORT,
+                     help=help_parser.help_text("virtiolog"))
+ 
+-    from pykickstart.constants import SELINUX_DISABLED, SELINUX_ENFORCING
++    from pyanaconda.core.kickstart_koema import SELINUX_DISABLED, SELINUX_ENFORCING
+ 
+     from pyanaconda.core.constants import SELINUX_DEFAULT
+     ap.add_argument("--noselinux", dest="selinux", action="store_const",
+diff --git a/pyanaconda/core/configuration/storage.py b/pyanaconda/core/configuration/storage.py
+index 6f90d3a..fbb22fe 100644
+--- a/pyanaconda/core/configuration/storage.py
++++ b/pyanaconda/core/configuration/storage.py
+@@ -20,7 +20,7 @@
+ from enum import Enum
+ 
+ from blivet.size import Size
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     AUTOPART_TYPE_BTRFS,
+     AUTOPART_TYPE_LVM,
+     AUTOPART_TYPE_LVM_THINP,
+diff --git a/pyanaconda/core/storage.py b/pyanaconda/core/storage.py
+index 35035c0..9f6b0ba 100644
+--- a/pyanaconda/core/storage.py
++++ b/pyanaconda/core/storage.py
+@@ -40,7 +40,7 @@ except ImportError:
+ 
+ from blivet.size import Size
+ from blivet.util import total_memory
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     AUTOPART_TYPE_BTRFS,
+     AUTOPART_TYPE_LVM,
+     AUTOPART_TYPE_LVM_THINP,
+diff --git a/pyanaconda/core/util.py b/pyanaconda/core/util.py
+index 680356c..0b91374 100644
+--- a/pyanaconda/core/util.py
++++ b/pyanaconda/core/util.py
+@@ -34,7 +34,7 @@ import tempfile
+ import types
+ 
+ import requests
+-from pykickstart.constants import KS_SCRIPT_ONERROR
++from pyanaconda.core.kickstart_koema import KS_SCRIPT_ONERROR
+ from requests_file import FileAdapter
+ from requests_ftp import FTPAdapter
+ 
+diff --git a/pyanaconda/exception.py b/pyanaconda/exception.py
+index b5b4b5a..fca2723 100644
+--- a/pyanaconda/exception.py
++++ b/pyanaconda/exception.py
+@@ -31,7 +31,7 @@ import gi
+ from meh import Config
+ from meh.dump import ReverseExceptionDump
+ from meh.handler import ExceptionHandler
+-from pykickstart.constants import KS_SCRIPT_ONERROR, KS_SCRIPT_TRACEBACK
++from pyanaconda.core.kickstart_koema import KS_SCRIPT_ONERROR, KS_SCRIPT_TRACEBACK
+ from simpleline import App
+ from simpleline.event_loop.signals import ExceptionSignal
+ 
+diff --git a/pyanaconda/modules/boss/installation.py b/pyanaconda/modules/boss/installation.py
+index 5fd471e..093f572 100644
+--- a/pyanaconda/modules/boss/installation.py
++++ b/pyanaconda/modules/boss/installation.py
+@@ -20,7 +20,7 @@ import os.path
+ import shutil
+ from threading import Event
+ 
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     KS_SCRIPT_POST,
+     KS_SCRIPT_PREINSTALL,
+     SNAPSHOT_WHEN_POST_INSTALL,
+diff --git a/pyanaconda/modules/common/base/base.py b/pyanaconda/modules/common/base/base.py
+index 4dd6968..76daabe 100644
+--- a/pyanaconda/modules/common/base/base.py
++++ b/pyanaconda/modules/common/base/base.py
+@@ -23,7 +23,7 @@ import warnings
+ from abc import ABC
+ from locale import LC_ALL, setlocale
+ 
+-from pykickstart.errors import KickstartError, KickstartParseWarning
++from pyanaconda.core.kickstart_koema import KickstartError, KickstartParseWarning
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.dbus import DBus
+diff --git a/pyanaconda/modules/network/nm_client.py b/pyanaconda/modules/network/nm_client.py
+index 1e8ae56..51d33b0 100644
+--- a/pyanaconda/modules/network/nm_client.py
++++ b/pyanaconda/modules/network/nm_client.py
+@@ -26,7 +26,7 @@ from contextlib import contextmanager
+ 
+ from blivet.arch import is_s390
+ from gi.repository import NM
+-from pykickstart.constants import BIND_TO_MAC
++from pyanaconda.core.kickstart_koema import BIND_TO_MAC
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core import util
+diff --git a/pyanaconda/modules/runtime/scripts/runtime.py b/pyanaconda/modules/runtime/scripts/runtime.py
+index a5fe4ae..64be9e4 100644
+--- a/pyanaconda/modules/runtime/scripts/runtime.py
++++ b/pyanaconda/modules/runtime/scripts/runtime.py
+@@ -15,7 +15,7 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.constants import KS_SCRIPT_POST
++from pyanaconda.core.kickstart_koema import KS_SCRIPT_POST
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.configuration.anaconda import conf
+diff --git a/pyanaconda/modules/runtime/user_interface/ui.py b/pyanaconda/modules/runtime/user_interface/ui.py
+index 9747b5d..08ecfae 100644
+--- a/pyanaconda/modules/runtime/user_interface/ui.py
++++ b/pyanaconda/modules/runtime/user_interface/ui.py
+@@ -17,7 +17,7 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.commands.displaymode import DISPLAY_MODE_TEXT
++from pyanaconda.core.kickstart_koema import DISPLAY_MODE_TEXT
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.constants import (
+diff --git a/pyanaconda/modules/security/certificates/certificates.py b/pyanaconda/modules/security/certificates/certificates.py
+index 6a1bcac..8302057 100644
+--- a/pyanaconda/modules/security/certificates/certificates.py
++++ b/pyanaconda/modules/security/certificates/certificates.py
+@@ -17,7 +17,7 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.parser import Certificate
++from pyanaconda.core.kickstart_koema import Certificate
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.configuration.anaconda import conf
+diff --git a/pyanaconda/modules/security/constants.py b/pyanaconda/modules/security/constants.py
+index a4a4006..67d90e9 100644
+--- a/pyanaconda/modules/security/constants.py
++++ b/pyanaconda/modules/security/constants.py
+@@ -19,7 +19,7 @@
+ #
+ from enum import Enum, unique
+ 
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     SELINUX_DISABLED,
+     SELINUX_ENFORCING,
+     SELINUX_PERMISSIVE,
+diff --git a/pyanaconda/modules/services/services.py b/pyanaconda/modules/services/services.py
+index ea94ef8..909095c 100644
+--- a/pyanaconda/modules/services/services.py
++++ b/pyanaconda/modules/services/services.py
+@@ -17,7 +17,7 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.constants import FIRSTBOOT_DEFAULT, FIRSTBOOT_RECONFIG, FIRSTBOOT_SKIP
++from pyanaconda.core.kickstart_koema import FIRSTBOOT_DEFAULT, FIRSTBOOT_RECONFIG, FIRSTBOOT_SKIP
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.configuration.anaconda import conf
+diff --git a/pyanaconda/modules/storage/bootloader/base.py b/pyanaconda/modules/storage/bootloader/base.py
+index 63d4131..9a5fc3b 100644
+--- a/pyanaconda/modules/storage/bootloader/base.py
++++ b/pyanaconda/modules/storage/bootloader/base.py
+@@ -24,7 +24,7 @@ from blivet.devices import NetworkStorageDevice
+ from blivet.formats.disklabel import DiskLabel
+ from blivet.iscsi import iscsi
+ from blivet.size import Size
+-from pykickstart.constants import SELINUX_DISABLED
++from pyanaconda.core.kickstart_koema import SELINUX_DISABLED
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core import util
+diff --git a/pyanaconda/modules/storage/bootloader/bootloader.py b/pyanaconda/modules/storage/bootloader/bootloader.py
+index 108ea4b..a8fdbe6 100644
+--- a/pyanaconda/modules/storage/bootloader/bootloader.py
++++ b/pyanaconda/modules/storage/bootloader/bootloader.py
+@@ -17,12 +17,12 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     SECURE_BOOT_AUTO,
+     SECURE_BOOT_DISABLED,
+     SECURE_BOOT_ENABLED,
+ )
+-from pykickstart.errors import KickstartParseError
++from pyanaconda.core.kickstart_koema import KickstartParseError
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.configuration.anaconda import conf
+diff --git a/pyanaconda/modules/storage/disk_initialization/initialization.py b/pyanaconda/modules/storage/disk_initialization/initialization.py
+index 2b686c0..a006769 100644
+--- a/pyanaconda/modules/storage/disk_initialization/initialization.py
++++ b/pyanaconda/modules/storage/disk_initialization/initialization.py
+@@ -17,7 +17,7 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     CLEARPART_TYPE_ALL,
+     CLEARPART_TYPE_LINUX,
+     CLEARPART_TYPE_LIST,
+diff --git a/pyanaconda/modules/storage/partitioning/automatic/automatic_partitioning.py b/pyanaconda/modules/storage/partitioning/automatic/automatic_partitioning.py
+index a782753..c88f1be 100644
+--- a/pyanaconda/modules/storage/partitioning/automatic/automatic_partitioning.py
++++ b/pyanaconda/modules/storage/partitioning/automatic/automatic_partitioning.py
+@@ -18,7 +18,7 @@
+ from blivet.errors import StorageError
+ from blivet.partitioning import do_partitioning, grow_lvm, grow_stratis
+ from blivet.static_data import luks_data
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     AUTOPART_TYPE_BTRFS,
+     AUTOPART_TYPE_LVM,
+     AUTOPART_TYPE_LVM_THINP,
+diff --git a/pyanaconda/modules/storage/partitioning/automatic/utils.py b/pyanaconda/modules/storage/partitioning/automatic/utils.py
+index 2744010..299e5ac 100644
+--- a/pyanaconda/modules/storage/partitioning/automatic/utils.py
++++ b/pyanaconda/modules/storage/partitioning/automatic/utils.py
+@@ -26,7 +26,7 @@ from blivet.formats import get_format
+ from blivet.formats.luks import LUKS2PBKDFArgs
+ from blivet.partitioning import get_free_regions, get_next_partition_type
+ from blivet.size import Size
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     AUTOPART_TYPE_BTRFS,
+     AUTOPART_TYPE_LVM,
+     AUTOPART_TYPE_LVM_THINP,
+diff --git a/pyanaconda/modules/storage/partitioning/custom/custom_partitioning.py b/pyanaconda/modules/storage/partitioning/custom/custom_partitioning.py
+index 446cea2..beb2aa5 100644
+--- a/pyanaconda/modules/storage/partitioning/custom/custom_partitioning.py
++++ b/pyanaconda/modules/storage/partitioning/custom/custom_partitioning.py
+@@ -30,8 +30,8 @@ from blivet.partitioning import do_partitioning, grow_lvm, grow_stratis
+ from blivet.size import Size
+ from blivet.static_data import luks_data
+ from bytesize.bytesize import KiB
+-from pykickstart.base import DeprecatedCommand
+-from pykickstart.constants import AUTOPART_TYPE_PLAIN
++from pyanaconda.core.kickstart_koema import DeprecatedCommand
++from pyanaconda.core.kickstart_koema import AUTOPART_TYPE_PLAIN
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.i18n import _
+diff --git a/pyanaconda/modules/storage/partitioning/specification.py b/pyanaconda/modules/storage/partitioning/specification.py
+index 2a9662e..de077cc 100644
+--- a/pyanaconda/modules/storage/partitioning/specification.py
++++ b/pyanaconda/modules/storage/partitioning/specification.py
+@@ -18,7 +18,7 @@
+ # Red Hat Author(s): Chris Lumens <clumens@redhat.com>
+ #
+ 
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     AUTOPART_TYPE_BTRFS,
+     AUTOPART_TYPE_LVM,
+     AUTOPART_TYPE_LVM_THINP,
+diff --git a/pyanaconda/modules/storage/snapshot/create.py b/pyanaconda/modules/storage/snapshot/create.py
+index e26425c..ae4d3cc 100644
+--- a/pyanaconda/modules/storage/snapshot/create.py
++++ b/pyanaconda/modules/storage/snapshot/create.py
+@@ -18,7 +18,7 @@
+ # Red Hat, Inc.
+ #
+ from blivet.formats.fs import XFS
+-from pykickstart.constants import SNAPSHOT_WHEN_POST_INSTALL, SNAPSHOT_WHEN_PRE_INSTALL
++from pyanaconda.core.kickstart_koema import SNAPSHOT_WHEN_POST_INSTALL, SNAPSHOT_WHEN_PRE_INSTALL
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.modules.common.task.task import Task
+diff --git a/pyanaconda/modules/storage/snapshot/snapshot.py b/pyanaconda/modules/storage/snapshot/snapshot.py
+index 60918a2..84f9668 100644
+--- a/pyanaconda/modules/storage/snapshot/snapshot.py
++++ b/pyanaconda/modules/storage/snapshot/snapshot.py
+@@ -18,7 +18,7 @@
+ # Red Hat, Inc.
+ #
+ from blivet.errors import StorageError
+-from pykickstart.constants import (
++from pyanaconda.core.kickstart_koema import (
+     CLEARPART_TYPE_ALL,
+     SNAPSHOT_WHEN_POST_INSTALL,
+     SNAPSHOT_WHEN_PRE_INSTALL,
+diff --git a/pyanaconda/modules/subscription/subscription.py b/pyanaconda/modules/subscription/subscription.py
+index 5ce3d20..c414d4b 100644
+--- a/pyanaconda/modules/subscription/subscription.py
++++ b/pyanaconda/modules/subscription/subscription.py
+@@ -26,7 +26,7 @@ import copy
+ import warnings
+ 
+ from dasbus.typing import get_native
+-from pykickstart.errors import KickstartParseWarning
++from pyanaconda.core.kickstart_koema import KickstartParseWarning
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.configuration.anaconda import conf
+diff --git a/pyanaconda/modules/timezone/timezone.py b/pyanaconda/modules/timezone/timezone.py
+index 5c5d92d..233f474 100644
+--- a/pyanaconda/modules/timezone/timezone.py
++++ b/pyanaconda/modules/timezone/timezone.py
+@@ -20,7 +20,7 @@
+ 
+ import datetime
+ 
+-from pykickstart.errors import KickstartParseError
++from pyanaconda.core.kickstart_koema import KickstartParseError
+ 
+ from pyanaconda import ntp
+ from pyanaconda.anaconda_loggers import get_module_logger
+diff --git a/pyanaconda/rescue.py b/pyanaconda/rescue.py
+index 6878894..a113850 100644
+--- a/pyanaconda/rescue.py
++++ b/pyanaconda/rescue.py
+@@ -22,7 +22,7 @@ import sys
+ import time
+ from enum import Enum
+ 
+-from pykickstart.constants import KS_REBOOT, KS_SCRIPT_POST, KS_SHUTDOWN
++from pyanaconda.core.kickstart_koema import KS_REBOOT, KS_SCRIPT_POST, KS_SHUTDOWN
+ from simpleline import App
+ from simpleline.event_loop.glib_event_loop import GLibEventLoop
+ from simpleline.render.adv_widgets import PasswordDialog, YesNoDialog
+diff --git a/pyanaconda/ui/gui/spokes/installation_progress.py b/pyanaconda/ui/gui/spokes/installation_progress.py
+index c1d8701..9b168d4 100644
+--- a/pyanaconda/ui/gui/spokes/installation_progress.py
++++ b/pyanaconda/ui/gui/spokes/installation_progress.py
+@@ -14,7 +14,7 @@
+ # source code or documentation are not subject to the GNU General Public
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+-from pykickstart.constants import KS_REBOOT, KS_SHUTDOWN
++from pyanaconda.core.kickstart_koema import KS_REBOOT, KS_SHUTDOWN
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core import util
+diff --git a/pyanaconda/ui/tui/spokes/installation_progress.py b/pyanaconda/ui/tui/spokes/installation_progress.py
+index 8b7d015..06b3ff1 100644
+--- a/pyanaconda/ui/tui/spokes/installation_progress.py
++++ b/pyanaconda/ui/tui/spokes/installation_progress.py
+@@ -16,7 +16,7 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.constants import KS_REBOOT, KS_SHUTDOWN
++from pyanaconda.core.kickstart_koema import KS_REBOOT, KS_SHUTDOWN
+ from simpleline import App
+ from simpleline.event_loop import AbstractSignal, ExitMainLoop
+ from simpleline.render.prompt import Prompt

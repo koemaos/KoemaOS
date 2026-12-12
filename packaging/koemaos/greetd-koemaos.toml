@@ -1,0 +1,14 @@
+# A tela de login do KoemaOS: o koema-login, a tela própria do Koema,
+# dentro do koemaWM em modo de login (sai quando a tela sai, sem atalhos nem Koema Shell).
+# O greetd lê este arquivo, e não o /etc/greetd/config.toml do pacote greetd, pelo
+# /usr/lib/systemd/system/greetd.service.d/koemaos.conf.
+# O login automático do Painel grava aqui uma seção:
+#   [initial_session]
+#   command = "koemawm --real-session"
+#   user = "<o usuário>"
+[terminal]
+vt = 1
+
+[default_session]
+command = "koemawm --login -c koema-login"
+user = "greeter"

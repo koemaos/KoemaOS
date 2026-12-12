@@ -1,0 +1,26 @@
+# KoemaOS: system units enabled by `systemctl preset-all` (the installer runs it).
+enable NetworkManager.service
+enable power-profiles-daemon.service
+enable bluetooth.service
+enable upower.service
+enable accounts-daemon.service
+enable systemd-timesyncd.service
+enable greetd.service
+# The Shell's notice for a plugged disk needs it running; nothing wakes it over the bus
+# before a file manager is opened.
+enable udisks2.service
+# NetworkManager owns the network and /etc/resolv.conf. Arch'"'"'s own 90-systemd.preset ENABLES
+# these three, so without the lines below they would run beside NetworkManager (this file is read
+# first, and the first match wins).
+disable systemd-resolved.service
+disable systemd-networkd.service
+disable systemd-networkd-wait-online.service
+# wpa_supplicant.service is not enabled: NetworkManager starts it through its D-Bus service file
+# (fi.w1.wpa_supplicant1, SystemdService=wpa_supplicant.service) when a Wi-Fi device needs it.
+# Impressoras sem driver. cups.socket acorda o CUPS quando alguém o procura; o
+# avahi-daemon anuncia e descobre pelo mDNS e o cups-browsed cria a fila das impressoras achadas.
+# ipp-usb não tem unidade para habilitar: a regra udev dele o inicia quando uma impressora USB
+# que fala IPP é ligada.
+enable cups.socket
+enable avahi-daemon.service
+enable cups-browsed.service

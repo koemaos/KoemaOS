@@ -1,0 +1,14 @@
+#!/bin/sh
+# Live image only: runs the installer in the terminal window of the "Instalar o KoemaOS" shortcut
+# and keeps the window open at the end, so an error is read and not lost with the window.
+export LANG=pt_BR.UTF-8
+sudo anaconda --text --liveinst
+rc=$?
+echo
+if [ "$rc" -eq 0 ]; then
+    echo "Instalação terminada: reinicie o computador e tire o pendrive."
+else
+    echo "O instalador terminou com erro (código $rc). Veja a mensagem acima."
+fi
+printf 'Tecle Enter para fechar esta janela. '
+read -r _

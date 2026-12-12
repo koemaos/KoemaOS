@@ -1,0 +1,14 @@
+Koema (GPL-3.0-or-later): GRUB_DISABLE_BOOTNEXT=true in /etc/default/grub: no "(EFI BootNext)" entries (31_efi_bootnext of the Arch grub) in the menu.
+
+--- a/pyanaconda/modules/storage/bootloader/grub2.py
++++ b/pyanaconda/modules/storage/bootloader/grub2.py
+@@ -249,6 +249,9 @@
+         defaults.write("GRUB_DEFAULT=0\n")
+         # Koema: Arch turns os-prober off by default; it lists Windows and the other systems
+         defaults.write("GRUB_DISABLE_OS_PROBER=false\n")
++        # the Arch grub adds an entry per firmware boot entry (31_efi_bootnext: network, firmware, Windows
++        # again); the menu is KoemaOS and what os-prober finds
++        defaults.write("GRUB_DISABLE_BOOTNEXT=true\n")
+         defaults.write("GRUB_DISABLE_SUBMENU=true\n")
+         if self.console and self.has_serial_console:
+             defaults.write("GRUB_TERMINAL=\"serial console\"\n")

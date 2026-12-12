@@ -1,0 +1,42 @@
+# Maintainer: Koema Project
+# For the installer: the base of Anaconda's text interface (Anaconda 45.30 needs simpleline >= 1.9).
+# Not in the AUR; the source is the upstream release tarball of rhinstaller/python-simpleline
+# (1.9.2, newest). The Fedora spec's make/gettext steps are not needed for the code.
+# License: the sources' headers and setup.py say LGPL v3 or later; LICENSE.md is the LGPL v3.
+pkgname=python-simpleline
+_name=simpleline
+pkgver=1.9.2
+pkgrel=4
+pkgdesc='Text UI framework (the one Anaconda'\''s text interface is built on)'
+arch=(any)
+url='https://github.com/rhinstaller/python-simpleline'
+license=(LGPL-3.0-or-later)
+depends=(glib2 python python-gobject)
+makedepends=(gettext python-build python-installer python-setuptools python-wheel)
+source=("$pkgname-$pkgver.tar.gz::$url/releases/download/$pkgver/$_name-$pkgver.tar.gz"
+        0001-sim-e-nao-no-sim-ou-nao.patch
+        0002-titulo-da-tela-traduzivel.patch)
+sha256sums=('ff3f941f82aa00f6e8326e9ae5d2adaf265cd227e3890d2051c3514b124467cb'
+            '33ef24c83e7911e7e8447d65d20b7c6ce67211decc744c555468a8a68f90e7ff'
+            '2885dca0524577692c6d7af25fbef4ba48a0c6cdbded98865e0c20eb453a07d1')
+
+prepare() {
+  cd "$_name-$pkgver"
+  # The yes/no question answers "sim" (and "não"/"nao") in Portuguese, and still "yes"/"no"
+  patch -Np1 -i "$srcdir/0001-sim-e-nao-no-sim-ou-nao.patch"
+  # The title of a screen ("Question") goes through gettext
+  patch -Np1 -i "$srcdir/0002-titulo-da-tela-traduzivel.patch"
+}
+
+build() {
+  cd "$_name-$pkgver"
+  python -m build --wheel --no-isolation
+  # The installer's "Responda 'yes' ou 'no'" prompt is this library's; only pt_BR
+  msgfmt po/pt_BR.po -o po/pt_BR.mo
+}
+
+package() {
+  cd "$_name-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 po/pt_BR.mo "$pkgdir/usr/share/locale/pt_BR/LC_MESSAGES/python-simpleline.mo"
+}

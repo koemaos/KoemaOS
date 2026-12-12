@@ -1,0 +1,47 @@
+# Maintainer: Koema Project
+# The applications of the installed KoemaOS: terminal, files, browser, text
+# editor, image viewer, archive manager, and what they need to work in the Koema session. A
+# package apart from koemaos, which depends on it, so the list lives in one place and the desktop
+# metapackage stays about services. No source, no compile. scripts/build-package.sh
+# koemaos-aplicativos builds it and checks it in an Arch container.
+pkgname=koemaos-aplicativos
+pkgver=0.1.0
+pkgrel=5
+pkgdesc='KoemaOS: the applications of the installed system (foot, Nautilus, Firefox, Text Editor, Loupe, File Roller)'
+arch=(any)
+url='https://github.com/koemaos/KoemaOS'
+license=(GPL-3.0-or-later)
+# Why each one is here: aplicativos.md (installed in /usr/share/doc/koemaos-aplicativos).
+depends=(
+  foot
+  nautilus
+  gnome-text-editor
+  loupe
+  file-roller
+  firefox
+  xdg-utils
+  zip
+  unzip
+  7zip
+  noto-fonts
+)
+source=(
+  aplicativos.md
+  mimeapps.list
+  koemaos-launchers.hook
+  koemaos-hide-launchers.sh
+)
+sha256sums=(
+  a216f9ee1944fdce9ddd1bb8296524109ac51f51dfd49e5290d086bb57266799
+  901438036af30411aac1cd6c444c7fbc3be916b01e67e96ffba0b3140a64ab5b
+  6339881ba243448ca5a2535f2c6b9bb7277020a6f8ca7f3afb02286664d6a247
+  91f3c9c5c55e2012dcdce5627004e49e5c1f51f3a1299820a00e3ce66fb7fa52
+)
+
+package() {
+  install -Dm644 aplicativos.md -t "$pkgdir/usr/share/doc/koemaos-aplicativos"
+  # the vendor default of "open with": GIO and xdg-mime read it after the user's own mimeapps.list
+  install -Dm644 mimeapps.list "$pkgdir/usr/share/applications/mimeapps.list"
+  install -Dm644 koemaos-launchers.hook "$pkgdir/usr/share/libalpm/hooks/koemaos-launchers.hook"
+  install -Dm755 koemaos-hide-launchers.sh "$pkgdir/usr/share/libalpm/scripts/koemaos-hide-launchers"
+}

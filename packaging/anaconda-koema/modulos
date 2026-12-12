@@ -1,0 +1,6 @@
+import pyanaconda, pyanaconda.version
+import pyanaconda.modules.storage, pyanaconda.modules.payloads, pyanaconda.modules.localization, pyanaconda.modules.users
+import pyanaconda.modules.timezone, pyanaconda.modules.network, pyanaconda.modules.security, pyanaconda.modules.services
+import pyanaconda.modules.runtime, pyanaconda.modules.boss
+import pyanaconda.ui.tui
+import os, subprocess, sys, pyanaconda; sys.exit(0 if subprocess.call(["grep", "-rq", "pykickstart", os.path.dirname(pyanaconda.__file__), "/usr/bin/anaconda", "/usr/share/anaconda", "/etc/anaconda", "/usr/libexec/anaconda"]) == 1 else "pykickstart found in the installed tree")

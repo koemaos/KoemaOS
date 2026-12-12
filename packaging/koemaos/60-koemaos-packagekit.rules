@@ -1,0 +1,15 @@
+// KoemaOS: quem não é administrador (fora do grupo wheel) só atualiza o sistema com a senha de um
+// administrador (decisão do mantenedor, 2026-12-08). O padrão do PackageKit do Arch deixa
+// qualquer sessão ativa e local atualizar sem senha (allow_active yes). Quem é do wheel não é
+// decidido aqui: segue o padrão, sem senha. Configurar o proxy dos downloads
+// (system-network-proxy-configure) também pede administrador. Atualizar a lista (system-sources-refresh) continua
+// livre: o aviso de atualizações a usa sem pedir nada.
+// O número 60 vem antes do org.freedesktop.packagekit.rules do PackageKit, que diria YES.
+polkit.addRule(function (action, subject) {
+    if ((action.id === "org.freedesktop.packagekit.system-update" ||
+         action.id === "org.freedesktop.packagekit.trigger-offline-update" ||
+         action.id === "org.freedesktop.packagekit.system-network-proxy-configure") &&
+        !subject.isInGroup("wheel")) {
+        return polkit.Result.AUTH_ADMIN_KEEP;
+    }
+});

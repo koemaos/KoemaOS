@@ -1,0 +1,56 @@
+diff --git a/anaconda.py b/anaconda.py
+index 0e9ed74..21a90c9 100755
+--- a/anaconda.py
++++ b/anaconda.py
+@@ -251,6 +251,13 @@ if __name__ == "__main__":
+ 
+     util.ipmi_report(constants.IPMI_STARTED)
+ 
++    # Koema: the installer writes disks; outside the live image only with the explicit flag
++    if not os.path.isdir("/run/archiso") and not opts.koema_for_real:
++        stdout_log.error("This is not the KoemaOS live image (no /run/archiso): refusing to touch "
++                         "any disk. Use --koema-de-verdade to install for real anyway.")
++        util.ipmi_report(constants.IPMI_ABORTED)
++        sys.exit(1)
++
+     if (opts.images or opts.dirinstall) and opts.liveinst:
+         stdout_log.error("--liveinst cannot be used with --images or --dirinstall")
+         util.ipmi_report(constants.IPMI_ABORTED)
+diff --git a/data/anaconda_options.txt b/data/anaconda_options.txt
+index adc2c64..a4ca7a0 100644
+--- a/data/anaconda_options.txt
++++ b/data/anaconda_options.txt
+@@ -94,6 +94,9 @@ additional kickstart repos (where --noverifyssl can be set per repo).
+ liveinst
+ Run in live installation mode.
+ 
++koema-de-verdade
++Koema: write to the disks even though this is not the live image of KoemaOS (/run/archiso is missing). Without it the installer refuses to start there.
++
+ resolution
+ Run GUI installer in the resolution specified, "1024x768" for example.
+ 
+diff --git a/pyanaconda/argument_parsing.py b/pyanaconda/argument_parsing.py
+index 050268a..f5bb779 100644
+--- a/pyanaconda/argument_parsing.py
++++ b/pyanaconda/argument_parsing.py
+@@ -502,6 +502,8 @@ def getArgumentParser(version_string, boot_cmdline=None):
+                     help=help_parser.help_text("noverifyssl"))
+     ap.add_argument("--liveinst", action="store_true", default=False,
+                     help=help_parser.help_text("liveinst"))
++    ap.add_argument("--koema-de-verdade", dest="koema_for_real", action="store_true", default=False,
++                    help=help_parser.help_text("koema-de-verdade"))
+ 
+     # Display
+     ap.add_argument("--resolution", dest="runres", default=None, metavar="WIDTHxHEIGHT",
+@@ -535,9 +537,8 @@ def getArgumentParser(version_string, boot_cmdline=None):
+ 
+     from pyanaconda.core.kickstart_koema import SELINUX_DISABLED, SELINUX_ENFORCING
+ 
+-    from pyanaconda.core.constants import SELINUX_DEFAULT
+     ap.add_argument("--noselinux", dest="selinux", action="store_const",
+-                    const=SELINUX_DISABLED, default=SELINUX_DEFAULT,
++                    const=SELINUX_DISABLED, default=SELINUX_DISABLED,  # Koema: no SELinux in the image
+                     help=help_parser.help_text("noselinux"))
+ 
+     # Use a custom action to convert --selinux=0 and --selinux=1 into the

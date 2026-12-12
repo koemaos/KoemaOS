@@ -1,0 +1,181 @@
+diff --git a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+new file mode 100644
+index 0000000..0e5d655
+--- /dev/null
++++ b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+@@ -0,0 +1,153 @@
++#
++# Koema: what the copy of the archiso root leaves in the target (GPL-3.0-or-later).
++#
++import os
++import shutil
++
++from pyanaconda.anaconda_loggers import get_module_logger
++from pyanaconda.core.path import join_paths
++from pyanaconda.core.util import execWithRedirect
++from pyanaconda.modules.common.errors.installation import PayloadInstallationError
++from pyanaconda.modules.common.task import Task
++
++log = get_module_logger(__name__)
++
++# Relative to the root. Only the live image has these: archiso's mkinitcpio hooks, the live user,
++# the root autologin on the consoles, the live-only units, the root login by ssh, the volatile journal.
++LIVE_ONLY_PATHS = [
++    "etc/mkinitcpio.conf.d/archiso.conf",
++    "etc/sudoers.d/05-liveuser",
++    "etc/systemd/system/getty@tty1.service.d",
++    "etc/systemd/system/serial-getty@ttyS0.service.d",
++    "etc/systemd/system/pacman-init.service",
++    "etc/systemd/system/etc-pacman.d-gnupg.mount",
++    "etc/systemd/system/choose-mirror.service",
++    "etc/systemd/system/livecd-talk.service",
++    "etc/systemd/system/livecd-alsa-unmuter.service",
++    "etc/systemd/system-generators/systemd-gpt-auto-generator",
++    "etc/systemd/journald.conf.d/volatile-storage.conf",
++    "etc/systemd/logind.conf.d/do-not-suspend.conf",
++    "etc/ssh/sshd_config.d/10-archiso.conf",
++    "etc/motd",
++    "root/.zlogin",
++    "root/.automated_script.sh",
++    "root/.gnupg",
++    "usr/local/bin/livecd-sound",
++    "usr/local/bin/choose-mirror",
++    "usr/local/bin/Installation_guide",
++    "usr/local/share/livecd-sound",
++]
++
++LIVE_USER = "liveuser"
++
++# the package repository of KoemaOS (the image is given out from the same host)
++KOEMAOS_REPO = "[koemaos]\nSigLevel = Required\nServer = https://repo.koemaos.com.br/$arch\n"
++
++# shortcut: a worldwide mirror for a mirrorlist with no active line; the mirror policy is in docs/politica-da-base.md
++DEFAULT_MIRROR = "Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n"
++
++
++class CleanLiveRootTask(Task):
++    """Take what only the live image needs out of the copy and give pacman its own keyring."""
++
++    def __init__(self, sysroot):
++        super().__init__()
++        self._sysroot = sysroot
++
++    @property
++    def name(self):
++        return "Clean the live image out of the installed system"
++
++    def run(self):
++        for path in LIVE_ONLY_PATHS:
++            self._remove(join_paths(self._sysroot, path))
++
++        self._remove_dangling_unit_links()
++        self._remove_live_user()
++        self._remove_autologin_of_greetd()
++        self._set_up_pacman()
++
++    @staticmethod
++    def _remove(path):
++        if os.path.islink(path) or os.path.isfile(path):
++            os.unlink(path)
++        elif os.path.isdir(path):
++            shutil.rmtree(path)
++
++    def _remove_dangling_unit_links(self):
++        """The *.wants links of the units removed above (a link to /dev/null is a mask: kept)."""
++        units = join_paths(self._sysroot, "etc/systemd/system")
++
++        for directory, _dirs, files in os.walk(units):
++            for name in files:
++                path = os.path.join(directory, name)
++                if not os.path.islink(path):
++                    continue
++
++                target = os.readlink(path)
++                if target == "/dev/null":
++                    continue
++
++                if target.startswith("/"):
++                    target = join_paths(self._sysroot, target)
++                else:
++                    target = os.path.join(directory, target)
++
++                if not os.path.exists(target):
++                    log.debug("Removing the dangling link %s.", path)
++                    os.unlink(path)
++
++    def _remove_live_user(self):
++        with open(join_paths(self._sysroot, "etc/passwd")) as f:
++            if not any(line.startswith(LIVE_USER + ":") for line in f):
++                return
++
++        rc = execWithRedirect("userdel", ["-r", "-f", LIVE_USER], root=self._sysroot)
++        if rc:
++            raise PayloadInstallationError("Failed to remove the live user, userdel returned %s" % rc)
++
++    def _remove_autologin_of_greetd(self):
++        """The Koema image logs the live user in by [initial_session]; the installed system must not."""
++        path = join_paths(self._sysroot, "etc/greetd/koemaos.toml")
++        if not os.path.exists(path):
++            return
++
++        kept, skipping = [], False
++        with open(path) as f:
++            for line in f:
++                if line.startswith("["):
++                    skipping = line.strip() == "[initial_session]"
++                if not skipping:
++                    kept.append(line)
++
++        with open(path, "w") as f:
++            f.writelines(kept)
++
++    def _set_up_pacman(self):
++        """The Koema repository, a mirror and the keyring of this system (the live one is in memory)."""
++        conf_path = join_paths(self._sysroot, "etc/pacman.conf")
++        with open(conf_path) as f:
++            text = f.read()
++
++        if "[koemaos]" not in text:
++            # before [core]: the Koema packages win over the same names of Arch
++            head, sep, tail = text.partition("[core]")
++            with open(conf_path, "w") as f:
++                f.write(head + KOEMAOS_REPO + "\n" + sep + tail)
++
++        mirrors = join_paths(self._sysroot, "etc/pacman.d/mirrorlist")
++        with open(mirrors) as f:
++            lines = f.readlines()
++
++        if not any(line.startswith("Server") for line in lines):
++            with open(mirrors, "w") as f:
++                f.write(DEFAULT_MIRROR + "".join(lines))
++
++        for args in (["--init"], ["--populate", "archlinux", "koemaos"]):
++            rc = execWithRedirect("pacman-key", args, root=self._sysroot)
++            if rc:
++                raise PayloadInstallationError("pacman-key %s failed with %s" % (args[0], rc))
++
++        # the agent gpg started in the target would keep it busy at the unmount
++        execWithRedirect("gpgconf", ["--homedir", "/etc/pacman.d/gnupg", "--kill", "all"],
++                         root=self._sysroot)
+diff --git a/pyanaconda/modules/payloads/payload/live_os/live_os.py b/pyanaconda/modules/payloads/payload/live_os/live_os.py
+index 5e05b7d..b31c1b7 100644
+--- a/pyanaconda/modules/payloads/payload/live_os/live_os.py
++++ b/pyanaconda/modules/payloads/payload/live_os/live_os.py
+@@ -24,6 +24,7 @@ from pyanaconda.modules.payloads.constants import PayloadType, SourceType
+ from pyanaconda.modules.payloads.payload.live_image.installation import (
+     InstallFromImageTask,
+ )
++from pyanaconda.modules.payloads.payload.live_os.archiso_cleanup import CleanLiveRootTask
+ from pyanaconda.modules.payloads.payload.live_os.installation import (
+     CopyTransientGnomeInitialSetupStateTask,
+ )
+@@ -86,6 +87,9 @@ class LiveOSModule(PayloadBase):
+ 
+         tasks += [install_task]
+ 
++        # Koema: the copy of the archiso root still has the live user, its consoles and its keyring
++        tasks += [CleanLiveRootTask(sysroot=conf.target.system_root)]
++
+         tasks += [CopyTransientGnomeInitialSetupStateTask(
+             sysroot=conf.target.system_root,
+         )]

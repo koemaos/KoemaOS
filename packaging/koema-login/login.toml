@@ -1,0 +1,9 @@
+# O Tema da tela de login do KoemaOS (koema-login). Copie para /etc/koema/login.toml.
+#
+# A tela de login roda antes de qualquer usuário, como o usuário `greeter`: ela não lê a pasta de
+# ninguém, só este arquivo do sistema, que o administrador escolhe.
+#
+# `theme` é o nome de um Tema embutido ("Koema Escuro", "Koema Claro") ou o caminho de um arquivo CSS,
+# relativo a /etc/koema/themes/ (um caminho absoluto vale como está). Sem o arquivo, sem a chave
+# ou com um Tema que tem erro, a tela usa o Koema Escuro e diz o motivo no registro do greetd.
+theme = "Koema Escuro"

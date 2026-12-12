@@ -1,0 +1,231 @@
+Koema (GPL-3.0-or-later): The EFI partition of another disk (the Windows disk) is used as it is, without formatting, when the disk chosen for KoemaOS has none: the disk is protected so nothing is planned on it, the bootloader accepts its EFI partition as stage1, the summary names the disk and what changes there.
+
+diff --git a/pyanaconda/modules/storage/bootloader/base.py b/pyanaconda/modules/storage/bootloader/base.py
+index 89a790f..ccd9368 100644
+--- a/pyanaconda/modules/storage/bootloader/base.py
++++ b/pyanaconda/modules/storage/bootloader/base.py
+@@ -605,6 +605,22 @@ class BootLoader:
+         log.debug("is_valid_stage1_device(%s) returning %s", device.name, valid)
+         return valid
+ 
++    def is_foreign_efi_partition(self, device, devices):
++        """Koema: is this the EFI system partition of another disk, kept as it is, that the system uses?
++
++        The installer protects the disk (it is only read) when the disks the system goes to have no EFI
++        partition and another disk has one. blivet looks for the stage1 device only on the stage1 disk.
++
++        :param device: a device of the storage
++        :param devices: all the devices of the storage
++        """
++        if device.type != "partition" or device.format.type != "efi" or not device.disk.protected:
++            return False
++
++        # only when the stage1 disk has no EFI partition of its own
++        return not any(d.type == "partition" and d.format.type == "efi" and self.stage1_disk in d.disks
++                       for d in devices)
++
+     def set_stage1_device(self, devices):
+         self.stage1_device = None
+         if not self.stage1_disk:
+@@ -618,7 +634,7 @@ class BootLoader:
+         # Track the errors set by validity check in case no device would be found.
+         errors = []
+         for device in devices:
+-            if self.stage1_disk not in device.disks:
++            if self.stage1_disk not in device.disks and not self.is_foreign_efi_partition(device, devices):
+                 continue
+ 
+             if self.is_valid_stage1_device(device):
+diff --git a/pyanaconda/modules/storage/partitioning/automatic/utils.py b/pyanaconda/modules/storage/partitioning/automatic/utils.py
+index 299e5ac..616a912 100644
+--- a/pyanaconda/modules/storage/partitioning/automatic/utils.py
++++ b/pyanaconda/modules/storage/partitioning/automatic/utils.py
+@@ -346,7 +346,9 @@ def schedule_partitions(storage, disks, implicit_devices, scheme, requests, encr
+     # stage1 device we might allocate already exists on the boot disk.
+     stage1_device = None
+     for device in storage.devices:
+-        if storage.bootloader.stage1_disk not in device.disks:
++        # Koema: or the EFI partition of another disk that is kept as it is
++        if storage.bootloader.stage1_disk not in device.disks \
++                and not storage.bootloader.is_foreign_efi_partition(device, storage.devices):
+             continue
+ 
+         if storage.bootloader.is_valid_stage1_device(device, early=True):
+diff --git a/pyanaconda/ui/lib/esp.py b/pyanaconda/ui/lib/esp.py
+new file mode 100644
+index 0000000..d97764b
+--- /dev/null
++++ b/pyanaconda/ui/lib/esp.py
+@@ -0,0 +1,73 @@
++# Koema: the EFI system partition of another disk. (GPL-3.0-or-later)
++#
++# blivet only uses the EFI partition of the disk the system goes to. When that disk has none and
++# another disk has (the Windows disk, with the KoemaOS disk empty), the installer uses the other one
++# as it is, without formatting it: grub-install only adds the folder EFI/koemaos and the entry in the
++# firmware. The choice is a pure function, so it can be tested without a disk.
++from pyanaconda.core.i18n import _
++from pyanaconda.modules.common.structures.storage import DeviceData, DeviceFormatData
++
++# the smallest EFI file system blivet accepts (EFIFS._min_size)
++MIN_ESP = 32 * 1024 ** 2
++
++
++def find_other_esp(disks, targets):
++    """The EFI partition of another disk to use, as (disk, partition), or None. (GPL-3.0-or-later)
++
++    None when a disk the system goes to has an EFI partition (blivet uses that one), or no other disk
++    has one. The first disk by name wins when several have one; the summary names it.
++
++    :param disks: {disk name: [(partition name, format type, size in bytes), ...]} of the usable disks
++    :param targets: the names of the disks the system goes to
++    """
++    if any(fmt == "efi" for name in targets for _p, fmt, _s in disks.get(name, [])):
++        return None
++
++    for name in sorted(disks):
++        if name in targets:
++            continue
++
++        for part, fmt, size in disks[name]:
++            if fmt == "efi" and size >= MIN_ESP:
++                return name, part
++
++    return None
++
++
++def collect_disks(device_tree, names, keep=()):
++    """The partitions of the disks, as find_other_esp wants them. (GPL-3.0-or-later)
++
++    A removable disk (a USB stick) or a protected one (the installation medium) is not a place for the
++    system's EFI files, and is left out (but a disk the installer itself protected, `keep`, stays).
++
++    :param device_tree: the proxy of the device tree
++    :param names: the names of the disks
++    :param keep: the names of the disks protected by a former choice of this function
++    """
++    found = {}
++
++    for name in names:
++        disk = DeviceData.from_structure(device_tree.GetDeviceData(name))
++        if disk.removable or (disk.protected and name not in keep):
++            continue
++
++        found[name] = []
++        for child in disk.children:
++            part = DeviceData.from_structure(device_tree.GetDeviceData(child))
++            fmt = DeviceFormatData.from_structure(device_tree.GetFormatData(child))
++            found[name].append((part.name, fmt.type, part.size))
++
++    return found
++
++
++def other_esp_text(disk, partition):
++    """What the summary says about the EFI partition of another disk. (GPL-3.0-or-later)
++
++    :param disk: a description of the disk
++    :param partition: a description of the partition
++    """
++    return _("The EFI partition of another disk is used: %(partition)s, on the disk %(disk)s. It is "
++             "NOT formatted. On that disk only this changes: the folder EFI/koemaos is added to that "
++             "partition and the KoemaOS boot entry is written to the firmware (first in the boot "
++             "order). The rest of that disk (its partitions, its system, its files) stays as it is.") % {
++                 "partition": partition, "disk": disk}
+diff --git a/pyanaconda/ui/lib/storage.py b/pyanaconda/ui/lib/storage.py
+index 7932f00..2f7100a 100644
+--- a/pyanaconda/ui/lib/storage.py
++++ b/pyanaconda/ui/lib/storage.py
+@@ -253,11 +253,13 @@ def reset_bootloader():
+     bootloader_proxy.Drive = BOOTLOADER_DRIVE_UNSET
+ 
+ 
+-def apply_disk_selection(selected_names, reset_boot_drive=False):
++def apply_disk_selection(selected_names, reset_boot_drive=False, extra_disks=()):
+     """Apply the disks selection.
+ 
+     :param selected_names: a list of selected disk names
+     :param reset_boot_drive: reset the boot drive if it is not selected
++    :param extra_disks: Koema: disks the plan only reads (the one whose EFI partition is used); they
++                        are seen by the storage but are not cleared
+     """
+     device_tree = STORAGE.get_proxy(DEVICE_TREE)
+ 
+@@ -271,7 +273,8 @@ def apply_disk_selection(selected_names, reset_boot_drive=False):
+ 
+     # Set the disks to select.
+     disk_select_proxy = STORAGE.get_proxy(DISK_SELECTION)
+-    disk_select_proxy.SelectedDisks = selected_names + ancestors_disks
++    disk_select_proxy.SelectedDisks = selected_names + ancestors_disks + [
++        d for d in extra_disks if d not in selected_names + ancestors_disks]
+ 
+     # Set the drives to clear.
+     disk_init_proxy = STORAGE.get_proxy(DISK_INITIALIZATION)
+diff --git a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+index 26ba0ee..97e2de8 100644
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -81,6 +81,7 @@ from pyanaconda.ui.lib.storage import (
+     reset_storage,
+     set_required_passphrase,
+ )
++from pyanaconda.ui.lib.esp import collect_disks, find_other_esp, other_esp_text
+ from pyanaconda.ui.lib.mbr import read_table, slots_problem, windows_boot_note
+ from pyanaconda.ui.tui.shrink import ShrinkScreen
+ from pyanaconda.ui.tui.spokes import NormalTUISpoke
+@@ -159,6 +160,9 @@ class StorageSpoke(NormalTUISpoke):
+         self._available_disks = []
+         self._selected_disks = []
+ 
++        # Koema: (disk, partition) of the EFI partition of another disk that the plan uses
++        self._other_esp = None
++
+         # Is the partitioning already configured?
+         self._is_preconfigured = bool(self._storage_module.CreatedPartitioning)
+ 
+@@ -240,6 +244,10 @@ class StorageSpoke(NormalTUISpoke):
+         self._available_disks = self._disk_select_module.GetUsableDisks()
+         self._selected_disks = self._disk_select_module.SelectedDisks
+ 
++        # Koema: the disk whose EFI partition is used is selected for the storage, not by the person
++        self._selected_disks = [d for d in self._selected_disks
++                                if not self._other_esp or d != self._other_esp[0]]
++
+         # Get the available selected disks.
+         self._selected_disks = filter_disks_by_names(self._available_disks, self._selected_disks)
+ 
+@@ -463,6 +471,10 @@ class StorageSpoke(NormalTUISpoke):
+ 
+         text = summarize_plan(actions, before, after)
+ 
++        if self._other_esp:
++            disk, partition = self._other_esp
++            text += "\n\n" + other_esp_text(self._format_disk_info(disk), describe_device(tree, partition))
++
+         note = windows_boot_note(os.path.exists("/sys/firmware/efi"), actions, before)
+         if note:
+             text += "\n\n" + note
+@@ -533,7 +545,24 @@ class StorageSpoke(NormalTUISpoke):
+ 
+     def apply(self):
+         self._bootloader_module.PreferredLocation = BOOTLOADER_LOCATION_MBR
+-        apply_disk_selection(self._selected_disks, reset_boot_drive=True)
++
++        # Koema: no EFI partition on the chosen disks, one on another disk: the other one is used as
++        # it is. That disk is seen by the storage (selected) but protected, so nothing is planned on it.
++        old = self._other_esp[0] if self._other_esp else None
++        self._other_esp = None
++        if os.path.exists("/sys/firmware/efi"):
++            self._other_esp = find_other_esp(
++                collect_disks(self._device_tree, self._available_disks, keep=[old] if old else []),
++                self._selected_disks)
++        new = self._other_esp[0] if self._other_esp else None
++
++        protected = [d for d in self._disk_select_module.ProtectedDevices if d != old]
++        if new:
++            protected.append(new)
++        if protected != list(self._disk_select_module.ProtectedDevices):
++            self._disk_select_module.ProtectedDevices = protected
++
++        apply_disk_selection(self._selected_disks, reset_boot_drive=True, extra_disks=[new] if new else [])
+ 
+     def execute(self):
+         report = apply_partitioning(

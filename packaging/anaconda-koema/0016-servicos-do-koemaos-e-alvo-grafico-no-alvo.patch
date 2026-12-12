@@ -1,0 +1,42 @@
+diff --git a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+index 0e5d655..356381b 100644
+--- a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
++++ b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+@@ -24,6 +24,7 @@ LIVE_ONLY_PATHS = [
+     "etc/systemd/system/choose-mirror.service",
+     "etc/systemd/system/livecd-talk.service",
+     "etc/systemd/system/livecd-alsa-unmuter.service",
++    "etc/systemd/system-preset/70-live.preset",
+     "etc/systemd/system-generators/systemd-gpt-auto-generator",
+     "etc/systemd/journald.conf.d/volatile-storage.conf",
+     "etc/systemd/logind.conf.d/do-not-suspend.conf",
+@@ -65,6 +66,7 @@ class CleanLiveRootTask(Task):
+         self._remove_dangling_unit_links()
+         self._remove_live_user()
+         self._remove_autologin_of_greetd()
++        self._set_up_services()
+         self._set_up_pacman()
+ 
+     @staticmethod
+@@ -123,6 +125,21 @@ class CleanLiveRootTask(Task):
+         with open(path, "w") as f:
+             f.writelines(kept)
+ 
++    def _set_up_services(self):
++        """The services of KoemaOS: the presets of the koemaos package, and the login screen."""
++        # pacman does not run the presets; preset-all also switches off what no preset names
++        # (systemd-resolved, networkd...), so what must stay on is in the koemaos presets
++        for args in (["preset-all"], ["--global", "preset-all"]):
++            rc = execWithRedirect("systemctl", ["--root", self._sysroot] + args)
++            if rc:
++                raise PayloadInstallationError("systemctl %s failed with %s" % (" ".join(args), rc))
++
++        # greetd (the login screen) is wanted by graphical.target; the live image boots to multi-user
++        if os.path.exists(join_paths(self._sysroot, "usr/lib/systemd/system/greetd.service")):
++            target = join_paths(self._sysroot, "etc/systemd/system/default.target")
++            self._remove(target)
++            os.symlink("/usr/lib/systemd/system/graphical.target", target)
++
+     def _set_up_pacman(self):
+         """The Koema repository, a mirror and the keyring of this system (the live one is in memory)."""
+         conf_path = join_paths(self._sysroot, "etc/pacman.conf")

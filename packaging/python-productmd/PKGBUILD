@@ -1,0 +1,26 @@
+# Maintainer: Koema Project
+# For the installer (Anaconda's payloads/source/utils.py imports productmd.discinfo). Not in the
+# AUR; the source is the PyPI sdist of 1.51 (newest), built by build + installer with hatchling.
+# License: pyproject.toml says license = "LGPL-2.1-only" and LICENSE is the LGPL v2.1.
+pkgname=python-productmd
+_name=productmd
+pkgver=1.51
+pkgrel=1
+pkgdesc='Product, compose and installation media metadata library'
+arch=(any)
+url='https://github.com/release-engineering/productmd'
+license=(LGPL-2.1-only)
+depends=(python)
+makedepends=(python-build python-installer python-hatchling python-wheel)
+source=("https://files.pythonhosted.org/packages/ee/e5/cc5c42e12eb0d44bdc3cb9ba955936f1424c6d49a36eebb656e8bb44cf1f/$_name-$pkgver.tar.gz")
+sha256sums=('792579645193e0d23bb1d02a90210ebf607dfc8b65720741ad1a638491aaa055')
+
+build() {
+  cd "$_name-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+}

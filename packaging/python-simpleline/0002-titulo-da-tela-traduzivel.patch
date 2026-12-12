@@ -1,0 +1,20 @@
+--- a/simpleline/render/containers.py	2026-12-08 16:39:40.222962693 -0300
++++ b/simpleline/render/containers.py	2026-12-08 16:39:40.230730986 -0300
+@@ -21,6 +21,7 @@
+ from math import ceil
+ 
+ from simpleline.render.widgets import Widget, TextWidget, SeparatorWidget
++from simpleline.utils.i18n import _
+ 
+ from simpleline.logging import get_simpleline_logger
+ 
+@@ -220,7 +221,8 @@
+             self.draw(widget)
+ 
+     def _draw_title_and_separator(self, width):
+-        title_widget = TextWidget(self._title)
++        # Koema: the titles of the screens are marked with N_() and were never translated
++        title_widget = TextWidget(_(self._title))
+         sep = SeparatorWidget()
+ 
+         title_widget.render(width)

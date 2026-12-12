@@ -1,0 +1,92 @@
+name: Problema na instalação ou no sistema
+description: O instalador falhou, o sistema não liga, um pacote não instala ou o sistema se comporta de forma errada.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por avisar. Quanto mais exato o relato, mais fácil achar o problema.
+
+        **Não cole senhas, chaves (de Wi-Fi, SSH, GPG) nem dados pessoais.** Se um registro tiver algo assim, apague essa parte antes de colar.
+
+        Problema com janelas, barra, Menu Iniciar, Painel de Configurações, login ou bloqueio de tela é do ambiente gráfico: abra a issue no [KoemaDE](https://github.com/koemaos/KoemaDE/issues/new/choose).
+  - type: input
+    id: versao
+    attributes:
+      label: Versão da imagem
+      description: O nome do arquivo da imagem que você gravou, por exemplo `koemaos-2026.12.12-x86_64.iso`. Num sistema já instalado, rode `cat /etc/os-release`.
+    validations:
+      required: true
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: UEFI ou BIOS
+      description: No sistema vivo, num terminal, a pasta `/sys/firmware/efi` só existe em UEFI (`ls /sys/firmware/efi`).
+      options:
+        - UEFI
+        - BIOS (modo antigo, também chamado de Legacy ou CSM)
+        - Não sei
+    validations:
+      required: true
+  - type: textarea
+    id: equipamento
+    attributes:
+      label: O equipamento
+      description: |
+        Marca e modelo do computador, processador, placa de vídeo (e o modelo, se for NVIDIA, AMD ou Intel) e placa de Wi-Fi. Se souber, cole o resultado de `lscpu | grep 'Model name'` e de `lspci -nn | grep -iE 'vga|3d|network'`. Num sistema já instalado, o comando `koema-hw` mostra os dispositivos e o que cada um precisa.
+      placeholder: |
+        Computador: ...
+        Processador: ...
+        Placa de vídeo: ...
+        Wi-Fi: ...
+    validations:
+      required: true
+  - type: dropdown
+    id: outro-sistema
+    attributes:
+      label: Havia outro sistema no disco?
+      options:
+        - Não, o disco estava vazio ou eu ia apagá-lo
+        - Windows
+        - Outro Linux
+        - Mais de um sistema
+        - Não sei
+    validations:
+      required: true
+  - type: textarea
+    id: fez
+    attributes:
+      label: O que você fez
+      description: Passo a passo, desde ligar com o pendrive. Diga as escolhas que fez no instalador (disco, particionamento, criptografia).
+    validations:
+      required: true
+  - type: textarea
+    id: esperava
+    attributes:
+      label: O que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: aconteceu
+    attributes:
+      label: O que aconteceu
+      description: "Copie a mensagem exata da tela. Uma foto da tela ajuda: arraste a imagem para este campo."
+    validations:
+      required: true
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro do instalador ou do sistema
+      description: |
+        Do instalador: antes de reiniciar, abra um terminal no sistema vivo e rode `ls /tmp/*.log`. O Anaconda costuma gravar ali os arquivos `anaconda.log` e `program.log`; cole o final deles (`tail -n 80 /tmp/anaconda.log`). Se esses arquivos não existirem, diga isso aqui.
+
+        Do sistema instalado: `journalctl -b -p warning --no-pager | tail -n 100` (o `-b -1` no lugar de `-b` mostra a inicialização anterior).
+
+        Apague senhas e dados pessoais antes de colar.
+      render: text
+  - type: checkboxes
+    id: cuidado
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: Não colei senha, chave nem dado pessoal.
+          required: true

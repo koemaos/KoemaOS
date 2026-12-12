@@ -1,0 +1,37 @@
+diff --git a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+--- a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
++++ b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+@@ -41,7 +41,7 @@
+ 
+ # What the live's Koema session adds to open the installer: the shortcut and its script. The pin on
+ # the Barra de Tarefas is in the live user's home, which userdel removes below. The terminal (foot)
+-# goes out with its package, see _remove_live_terminal.
++# stays: it is one of the system's applications (koemaos-aplicativos).
+ LIVE_ONLY_PATHS += [
+     "usr/share/applications/koemaos-instalar.desktop",
+     "usr/local/bin/koemaos-instalar",
+@@ -73,7 +73,6 @@
+ 
+         self._remove_dangling_unit_links()
+         self._remove_live_user()
+-        self._remove_live_terminal()
+         self._remove_autologin_of_greetd()
+         self._set_up_services()
+         self._set_up_pacman()
+@@ -116,16 +115,6 @@
+         rc = execWithRedirect("userdel", ["-r", "-f", LIVE_USER], root=self._sysroot)
+         if rc:
+             raise PayloadInstallationError("Failed to remove the live user, userdel returned %s" % rc)
+-
+-    def _remove_live_terminal(self):
+-        """foot is in the live image only to run the installer; the installed system has no terminal."""
+-        if not os.path.exists(join_paths(self._sysroot, "usr/bin/foot")):
+-            return
+-
+-        rc = execWithRedirect("pacman", ["-Rns", "--noconfirm", "foot"], root=self._sysroot)
+-        if rc:
+-            # not fatal: a terminal left behind harms nothing, a failed install does
+-            log.warning("Could not remove the live terminal, pacman returned %s.", rc)
+ 
+     def _remove_autologin_of_greetd(self):
+         """The Koema image logs the live user in by [initial_session]; the installed system must not."""

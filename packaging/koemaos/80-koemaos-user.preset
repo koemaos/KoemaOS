@@ -1,0 +1,11 @@
+# KoemaOS: user units enabled by `systemctl --global preset-all`. Arch's user preset has no
+# `disable *`, so a unit with an [Install] section and no rule is enabled anyway; the lines below
+# are explicit, and filter-chain (a PipeWire filter nobody asked for) is switched off.
+enable pipewire.socket
+enable pipewire-pulse.socket
+enable wireplumber.service
+disable filter-chain.service
+# Orca ships orca.service (WantedBy=graphical-session.target, Restart=always), which
+# would run it in every session whatever the Painel says. koemaWM starts and ends Orca by the
+# `[accessibility] screen_reader` key (in the session and on the login screen), so the unit is off.
+disable orca.service

@@ -1,0 +1,22 @@
+diff --git a/pyanaconda/screensaver.py b/pyanaconda/screensaver.py
+index 95a2662..e3896ba 100644
+--- a/pyanaconda/screensaver.py
++++ b/pyanaconda/screensaver.py
+@@ -48,6 +48,7 @@ the proxy object must exist as long as we want the inhibition to be in effect.
+ """
+ import os
+ 
++from gi.repository import GLib
+ from dasbus.connection import SessionMessageBus
+ from dasbus.error import DBusError
+ from dasbus.identifier import DBusServiceIdentifier
+@@ -105,7 +106,8 @@ def inhibit_screensaver():
+                 session_proxy = None
+                 return
+             inhibit_id = session_proxy.Inhibit("anaconda", "Installing")
+-    except DBusError as e:
++    except (DBusError, GLib.Error) as e:
++        # Koema: run through sudo from a live without a session bus, dbus-launch fails (a GLib.Error)
+         log.warning("Unable to inhibit the screensaver: %s", e)
+         session_proxy = None
+ 

@@ -1,0 +1,112 @@
+--- a/pyanaconda/timezone.py
++++ b/pyanaconda/timezone.py
+@@ -51,7 +51,8 @@
+              'GMT-14', 'UTC', 'GMT']
+ 
+ NTP_PACKAGE = "chrony"
+-NTP_SERVICE = "chronyd"
++# Koema: the installed system keeps its time with systemd-timesyncd (the preset enables it too)
++NTP_SERVICE = "systemd-timesyncd"
+ 
+ 
+ def time_initialize(timezone_proxy):
+--- a/pyanaconda/localization.py
++++ b/pyanaconda/localization.py
+@@ -514,6 +514,21 @@
+     return langtable.list_timezones(languageId=locale)
+ 
+ 
++def get_suggested_timezone(locale):
++    """Koema: the timezone langtable lists first for the locale, or "" if it has none.
++
++    :param str locale: locale string
++    :return: a timezone such as America/Sao_Paulo
++    :rtype: str
++    """
++    try:
++        zones = get_locale_timezones(locale)
++    except InvalidLocaleSpec:
++        return ""
++
++    return zones[0] if zones else ""
++
++
+ def get_locale_console_fonts(locale):
+     """Function returning preferred console fonts for the given locale.
+ 
+--- a/pyanaconda/ui/tui/spokes/time_spoke.py
++++ b/pyanaconda/ui/tui/spokes/time_spoke.py
+@@ -30,7 +30,8 @@
+ from pyanaconda.core.constants import TIME_SOURCE_SERVER
+ from pyanaconda.core.i18n import N_, _
+ from pyanaconda.flags import flags
+-from pyanaconda.modules.common.constants.services import TIMEZONE
++from pyanaconda.localization import get_suggested_timezone
++from pyanaconda.modules.common.constants.services import LOCALIZATION, TIMEZONE
+ from pyanaconda.modules.common.structures.timezone import TimeSourceData
+ from pyanaconda.modules.common.util import is_module_available
+ from pyanaconda.ntp import NTPServerStatusCache
+@@ -80,6 +81,12 @@
+ 
+     def initialize(self):
+         self.initialize_start()
++        # Koema: the zone the language suggests (the person's own choice has a higher priority)
++        suggested = get_suggested_timezone(LOCALIZATION.get_proxy().Language)
++        if suggested:
++            self._timezone_module.SetTimezoneWithPriority(
++                suggested, constants.TIMEZONE_PRIORITY_LANGUAGE
++            )
+         # We get the initial NTP servers (if any):
+         # - from kickstart when running inside of Anaconda
+         #   during the installation
+@@ -142,14 +149,7 @@
+ 
+         msg += _("Timezone: %s\n") % timezone_msg
+ 
+-        # newline section separator
+-        msg += "\n"
+-
+-        # NTP
+-        msg += ntp.get_ntp_servers_summary(
+-            self._ntp_servers,
+-            self._ntp_servers_states
+-        )
++        # Koema: no list of NTP servers here, the time comes from systemd-timesyncd's own
+ 
+         return msg
+ 
+@@ -171,11 +171,6 @@
+             callback=self._timezone_callback
+         )
+ 
+-        self._container.add(
+-            TextWidget(_("Configure NTP servers")),
+-            callback=self._configure_ntp_server_callback
+-        )
+-
+         self.window.add_with_separator(self._container)
+ 
+     def _timezone_callback(self, data):
+--- a/pyanaconda/ui/tui/spokes/language_support.py
++++ b/pyanaconda/ui/tui/spokes/language_support.py
+@@ -23,8 +23,10 @@
+ from simpleline.render.widgets import TextWidget
+ 
+ from pyanaconda import localization
++from pyanaconda.core.constants import TIMEZONE_PRIORITY_LANGUAGE
+ from pyanaconda.core.i18n import N_, _
+-from pyanaconda.modules.common.constants.services import LOCALIZATION
++from pyanaconda.localization import get_suggested_timezone
++from pyanaconda.modules.common.constants.services import LOCALIZATION, TIMEZONE
+ from pyanaconda.modules.common.util import is_module_available
+ from pyanaconda.ui.categories.localization import LocalizationCategory
+ from pyanaconda.ui.common import FirstbootSpokeMixIn
+@@ -150,3 +152,8 @@
+     def apply(self):
+         """ Store the selected lang support locales """
+         self._l12_module.Language = self._selected
++
++        # Koema: the timezone follows the language until the person picks one
++        suggested = get_suggested_timezone(self._selected)
++        if suggested and is_module_available(TIMEZONE):
++            TIMEZONE.get_proxy().SetTimezoneWithPriority(suggested, TIMEZONE_PRIORITY_LANGUAGE)

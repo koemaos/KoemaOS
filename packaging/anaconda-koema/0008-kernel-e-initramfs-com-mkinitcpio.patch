@@ -1,0 +1,169 @@
+diff --git a/pyanaconda/modules/storage/bootloader/installation.py b/pyanaconda/modules/storage/bootloader/installation.py
+index 6cfe5a3..1d6e22f 100644
+--- a/pyanaconda/modules/storage/bootloader/installation.py
++++ b/pyanaconda/modules/storage/bootloader/installation.py
+@@ -18,7 +18,6 @@
+ # Red Hat, Inc.
+ #
+ from blivet import arch
+-from blivet.devices import BTRFSDevice
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.configuration.anaconda import conf
+@@ -310,9 +309,8 @@ class FixBTRFSBootloaderTask(Task):
+             log.debug("The bootloader installation is disabled.")
+             return
+ 
+-        if not isinstance(self._storage.mountpoints.get("/"), BTRFSDevice):
+-            log.debug("The bootloader is not on BTRFS.")
+-            return
++        # Koema: not only on BTRFS. grub-mkconfig lists the initramfs that exists when it runs,
++        # and mkinitcpio runs after the first pass for every file system.
+ 
+         ConfigureBootloaderTask(
+             self._storage,
+diff --git a/pyanaconda/modules/storage/bootloader/utils.py b/pyanaconda/modules/storage/bootloader/utils.py
+index ec71375..84e5993 100644
+--- a/pyanaconda/modules/storage/bootloader/utils.py
++++ b/pyanaconda/modules/storage/bootloader/utils.py
+@@ -16,6 +16,7 @@
+ # Red Hat, Inc.
+ #
+ import os
++import shutil
+ from glob import glob
+ 
+ from blivet import arch
+@@ -48,35 +49,27 @@ def create_rescue_images(sysroot, kernel_versions):
+         root=sysroot
+     )
+ 
+-    if os.path.exists(sysroot + "/usr/sbin/new-kernel-pkg"):
+-        use_nkp = True
+-    else:
+-        log.debug("new-kernel-pkg does not exist, calling scripts directly.")
+-        use_nkp = False
+-
+     for kernel in kernel_versions:
+-        log.info("Generating rescue image for %s.", kernel)
+-
+-        if use_nkp:
+-            execWithRedirect(
+-                "new-kernel-pkg",
+-                ["--rpmposttrans", kernel],
+-                root=sysroot
+-            )
+-        else:
+-            files = glob(sysroot + "/etc/kernel/postinst.d/*")
+-            srlen = len(sysroot)
+-            files = sorted([
+-                f[srlen:] for f in files
+-                if os.access(f, os.X_OK)]
+-            )
+-
+-            for file in files:
+-                execWithRedirect(
+-                    file,
+-                    [kernel, "/boot/vmlinuz-%s" % kernel],
+-                    root=sysroot
+-                )
++        _copy_kernel(sysroot, kernel)
++
++
++def _copy_kernel(sysroot, kernel):
++    """Koema: put the kernel where mkinitcpio's preset and GRUB look for it.
++
++    Arch keeps the kernel only in /usr/lib/modules/<version>/vmlinuz and nothing in /boot of the
++    live image, but the preset of the package (<pkgbase>.preset) reads /boot/vmlinuz-<pkgbase>.
++    """
++    modules = "%s/usr/lib/modules/%s" % (sysroot, kernel)
++    pkgbase = "linux"
++
++    try:
++        with open(modules + "/pkgbase") as f:
++            pkgbase = f.read().strip() or pkgbase
++    except OSError:
++        log.debug("No pkgbase file for %s, using %s.", kernel, pkgbase)
++
++    log.info("Copying the kernel %s to /boot/vmlinuz-%s.", kernel, pkgbase)
++    shutil.copyfile(modules + "/vmlinuz", "%s/boot/vmlinuz-%s" % (sysroot, pkgbase))
+ 
+ 
+ def configure_boot_loader(sysroot, storage, kernel_versions):
+@@ -99,8 +92,7 @@ def configure_boot_loader(sysroot, storage, kernel_versions):
+     # Collect the boot loader images.
+     _collect_os_images(storage, kernel_versions)
+ 
+-    # Write out /etc/sysconfig/kernel.
+-    _write_sysconfig_kernel(sysroot, storage)
++    # Koema: no /etc/sysconfig/kernel on Arch (it is read by Fedora's kernel-install).
+ 
+ 
+ def _get_rescue_kernel_versions(sysroot):
+@@ -202,9 +194,8 @@ def create_bls_entries(sysroot, storage, kernel_versions):
+     :param storage: an instance of the storage
+     :param kernel_versions: a list of kernel versions
+     """
+-    # Not using BLS configuration, skip it
+-    if os.path.exists(sysroot + "/usr/sbin/new-kernel-pkg"):
+-        return
++    # Koema: Arch's GRUB reads grub.cfg from grub-mkconfig, not BLS entries.
++    return
+ 
+     # Remove any existing BLS entries, they will not match the new system's
+     # machine-id or /boot mountpoint.
+@@ -244,48 +235,16 @@ def create_bls_entries(sysroot, storage, kernel_versions):
+ 
+ 
+ def recreate_initrds(sysroot, kernel_versions):
+-    """Recreate the initrds by calling new-kernel-pkg or dracut.
++    """Recreate the initramfs of every preset by calling mkinitcpio.
+ 
+     This needs to be done after all configuration files have been
+-    written, since dracut depends on some of them.
++    written, since mkinitcpio depends on some of them (vconsole.conf).
+ 
+     :param sysroot: a path to the root of the installed system
+     :param kernel_versions: a list of kernel versions
+     """
+-    if os.path.exists(sysroot + "/usr/sbin/new-kernel-pkg"):
+-        use_dracut = False
+-    else:
+-        log.debug("new-kernel-pkg does not exist, using dracut instead")
+-        use_dracut = True
++    log.info("Recreating the initramfs of %s.", ", ".join(kernel_versions))
+ 
+-    for kernel in kernel_versions:
+-        log.info("Recreating initrd for %s", kernel)
+-
+-        if conf.target.is_image:
+-            # Dracut runs in the host-only mode by default, so we need to
+-            # turn it off by passing the -N option, because the mode is not
+-            # sensible for disk image installations. Using /dev/disk/by-uuid/
+-            # is necessary due to disk image naming.
+-            execWithRedirect(
+-                "dracut", [
+-                    "-N", "--persistent-policy", "by-uuid",
+-                    "-f", "/boot/initramfs-%s.img" % kernel, kernel
+-                ],
+-                root=sysroot
+-            )
+-        else:
+-            if use_dracut:
+-                execWithRedirect(
+-                    "depmod", ["-a", kernel], root=sysroot
+-                )
+-                execWithRedirect(
+-                    "dracut",
+-                    ["-f", "/boot/initramfs-%s.img" % kernel, kernel],
+-                    root=sysroot
+-                )
+-            else:
+-                execWithRedirect(
+-                    "new-kernel-pkg",
+-                    ["--mkinitrd", "--dracut", "--depmod", "--update", kernel],
+-                    root=sysroot
+-                )
++    rc = execWithRedirect("mkinitcpio", ["-P"], root=sysroot)
++    if rc:
++        raise BootloaderInstallationError("mkinitcpio failed with %s" % rc)

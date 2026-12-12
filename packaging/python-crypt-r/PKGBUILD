@@ -1,0 +1,29 @@
+# Maintainer: Koema Project
+# For the installer (Anaconda's core/users.py imports crypt_r; Python 3.13 dropped the crypt module
+# from the standard library). Not in the AUR; the source is the PyPI sdist of fedora-python/crypt_r
+# 3.13.1 (newest), a C extension over libcrypt, built by build + installer.
+# License: pyproject.toml says the Python Software Foundation License and LICENSE is the Python
+# license text (PSF-2.0); it is installed.
+pkgname=python-crypt-r
+_name=crypt_r
+pkgver=3.13.1
+pkgrel=1
+pkgdesc='A copy of the crypt module that was removed in Python 3.13'
+arch=(x86_64)
+url='https://github.com/fedora-python/crypt_r'
+license=(PSF-2.0)
+depends=(python libxcrypt)
+makedepends=(python-build python-installer python-setuptools python-wheel)
+source=("https://files.pythonhosted.org/packages/source/c/crypt-r/$_name-$pkgver.tar.gz")
+sha256sums=('5bd46ad51f5b7fe5f0ecf49d8ba2cafd6fbd43aa3bb5efbcaa6b44df6340c1a6')
+
+build() {
+  cd "$_name-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

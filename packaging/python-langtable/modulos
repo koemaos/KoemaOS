@@ -1,0 +1,1 @@
+import langtable; assert langtable.list_locales(languageId='pt', territoryId='BR')

@@ -1,0 +1,38 @@
+--- a/pyanaconda/ui/tui/__init__.py	2026-12-08 16:39:40.223952241 -0300
++++ b/pyanaconda/ui/tui/__init__.py	2026-12-08 16:39:46.035875888 -0300
+@@ -32,6 +32,7 @@
+ from pyanaconda import ui
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.constants import IPMI_ABORTED, QUIT_MESSAGE
++from pyanaconda.core.i18n import _
+ from pyanaconda.core.threads import thread_manager
+ from pyanaconda.core.util import ipmi_report
+ from pyanaconda.flags import flags
+@@ -76,6 +77,18 @@
+     ipmi_report(IPMI_ABORTED)
+ 
+ 
++class QuitDialog(YesNoDialog):
++    """The quit question, translated when it is shown: the language can change after the setup."""
++
++    def __init__(self, message):
++        super().__init__(message)
++        self._untranslated = message
++
++    def refresh(self, args=None):
++        self._message = _(self._untranslated)
++        super().refresh(args)
++
++
+ class TextUserInterface(ui.UserInterface):
+     """This is the main class for Text user interface.
+ 
+@@ -170,7 +183,7 @@
+ 
+         loop.set_quit_callback(tui_quit_callback)
+         scheduler = App.get_scheduler()
+-        scheduler.quit_screen = YesNoDialog(self.quitMessage)
++        scheduler.quit_screen = QuitDialog(self.quitMessage)
+ 
+         # tell python-meh it should use our raw_input
+         meh_io_handler = meh.ui.text.IOHandler(in_func=self._get_meh_input_func)

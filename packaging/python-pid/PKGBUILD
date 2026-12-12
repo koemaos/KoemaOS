@@ -1,0 +1,28 @@
+# Maintainer: Koema Project
+# For the installer (Anaconda's anaconda.py imports pid). From the AUR's python-pid (same upstream
+# release, the PyPI sdist, same wheel build): its build()/package(); not its check() (needs pytest
+# and nose-era tests; the import check of scripts/build-package.sh is the test here).
+# namcap: the psutil and msvcrt warnings are pid/win32.py, Windows only.
+# License: setup.py says 'ASL', LICENSE is the Apache License 2.0 (read in the tarball).
+pkgname=python-pid
+_name=pid
+pkgver=3.0.4
+pkgrel=1
+pkgdesc='Pidfile featuring stale detection and file-locking'
+arch=(any)
+url='https://github.com/trbs/pid'
+license=(Apache-2.0)
+depends=(python)
+makedepends=(python-build python-installer python-setuptools python-wheel)
+source=("$pkgname-$pkgver.tar.gz::https://files.pythonhosted.org/packages/source/p/$_name/$_name-$pkgver.tar.gz")
+sha256sums=('0e33670e83f6a33ebb0822e43a609c3247178d4a375ff50a4689e266d853eb66')
+
+build() {
+  cd "$_name-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+}

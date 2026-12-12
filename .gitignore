@@ -1,0 +1,6 @@
+# Output of makepkg
+*.pkg.tar.zst
+/packaging/*/src/
+/packaging/*/pkg/
+# Sources downloaded by updpkgsums / makepkg
+/packaging/*/*.tar.gz

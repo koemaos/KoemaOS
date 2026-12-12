@@ -1,0 +1,3 @@
+# Live image only: what releng enabled and the live system still needs, read before the koemaos
+# preset (80) because the first match wins.
+enable pacman-init.service

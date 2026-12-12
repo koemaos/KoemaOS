@@ -1,0 +1,15 @@
+diff --git a/pyanaconda/modules/storage/bootloader/grub2.py b/pyanaconda/modules/storage/bootloader/grub2.py
+--- a/pyanaconda/modules/storage/bootloader/grub2.py
++++ b/pyanaconda/modules/storage/bootloader/grub2.py
+@@ -245,7 +245,10 @@
+         defaults = open(defaults_file, "w+")
+         defaults.write("GRUB_TIMEOUT=%d\n" % self.timeout)
+         defaults.write("GRUB_DISTRIBUTOR=\"KoemaOS\"\n")
+-        defaults.write("GRUB_DEFAULT=saved\n")
++        # Koema: the menu always starts on the first entry, KoemaOS (not on the last system used)
++        defaults.write("GRUB_DEFAULT=0\n")
++        # Koema: Arch turns os-prober off by default; it lists Windows and the other systems
++        defaults.write("GRUB_DISABLE_OS_PROBER=false\n")
+         defaults.write("GRUB_DISABLE_SUBMENU=true\n")
+         if self.console and self.has_serial_console:
+             defaults.write("GRUB_TERMINAL=\"serial console\"\n")

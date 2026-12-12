@@ -1,0 +1,15 @@
+diff --git a/pyanaconda/core/kickstart_koema.py b/pyanaconda/core/kickstart_koema.py
+index d7b216c..53643d3 100644
+--- a/pyanaconda/core/kickstart_koema.py
++++ b/pyanaconda/core/kickstart_koema.py
+@@ -52,8 +52,8 @@ FIRSTBOOT_SKIP = 1
+ FIRSTBOOT_RECONFIG = 2
+ 
+ # When to take a snapshot.
+-SNAPSHOT_WHEN_POST_INSTALL = "post-install"
+-SNAPSHOT_WHEN_PRE_INSTALL = "pre-install"
++SNAPSHOT_WHEN_POST_INSTALL = 0
++SNAPSHOT_WHEN_PRE_INSTALL = 1
+ 
+ # Bind a network connection to the MAC address.
+ BIND_TO_MAC = "mac"

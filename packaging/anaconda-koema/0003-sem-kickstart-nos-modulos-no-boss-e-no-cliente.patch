@@ -1,0 +1,1464 @@
+diff --git a/anaconda.py b/anaconda.py
+index 27a6418..0e9ed74 100755
+--- a/anaconda.py
++++ b/anaconda.py
+@@ -276,7 +276,6 @@ if __name__ == "__main__":
+     # startup_utils, which import Blivet, without slowing down anything critical
+     from pyanaconda import (
+         display,
+-        kickstart,
+         rescue,
+         startup_utils,
+     )
+@@ -435,10 +434,6 @@ if __name__ == "__main__":
+     # it override from kickstart if/when X is initialized
+     startup_utils.activate_keyboard(opts)
+ 
+-    # Users can supply post-install actions as kickstart scripts, independent of actual kickstart.
+-    # Add those to the ksdata now.
+-    kickstart.appendPostScripts(ksdata)
+-
+     # Set up the UI context.
+     from pyanaconda.ui.context import context
+     context.payload_type = anaconda.payload.type
+@@ -541,29 +536,6 @@ if __name__ == "__main__":
+     from pyanaconda import exception
+     anaconda.mehConfig = exception.initExceptionHandling(anaconda)
+ 
+-    # Start the subscription handling thread if the Subscription DBus module
+-    # provides enough authentication data.
+-    # - as kickstart only supports org + key authentication & nothing
+-    #   else currently talks to the Subscription DBus module,
+-    #   we only check if organization id & at least one activation
+-    #   key are available
+-    from pyanaconda.modules.common.constants.services import SUBSCRIPTION
+-    from pyanaconda.modules.common.util import is_module_available
+-
+-    if is_module_available(SUBSCRIPTION):
+-        from pyanaconda.ui.lib.subscription import (
+-            kickstart_error_handler,
+-            org_keys_sufficient,
+-            register_and_subscribe,
+-        )
+-        if org_keys_sufficient():
+-            thread_manager.add_thread(
+-                name=constants.THREAD_SUBSCRIPTION,
+-                target=register_and_subscribe,
+-                args=[anaconda.payload],
+-                kwargs={"error_callback": kickstart_error_handler}
+-            )
+-
+     # Start the setup tasks of the configured payload.
+     from pyanaconda.payload.manager import payloadMgr
+     payloadMgr.start(anaconda.payload)
+@@ -581,7 +553,6 @@ if __name__ == "__main__":
+     # Create pre-install snapshots
+     from pyanaconda.core.kickstart_koema import SNAPSHOT_WHEN_PRE_INSTALL
+ 
+-    from pyanaconda.kickstart import check_kickstart_error
+     from pyanaconda.modules.common.constants.objects import SNAPSHOT
+     from pyanaconda.modules.common.task import sync_run_task
+     snapshot_proxy = STORAGE.get_proxy(SNAPSHOT)
+@@ -595,8 +566,7 @@ if __name__ == "__main__":
+         snapshot_task_path = snapshot_proxy.CreateWithTask(SNAPSHOT_WHEN_PRE_INSTALL)
+         snapshot_task_proxy = STORAGE.get_proxy(snapshot_task_path)
+ 
+-        with check_kickstart_error():
+-            sync_run_task(snapshot_task_proxy)
++        sync_run_task(snapshot_task_proxy)
+ 
+     # wait for geolocation, if needed
+     startup_utils.wait_for_geolocation_and_use(geoloc_task_proxy, anaconda.display_mode)
+diff --git a/pyanaconda/anaconda_logging.py b/pyanaconda/anaconda_logging.py
+index b90aee3..15bca96 100644
+--- a/pyanaconda/anaconda_logging.py
++++ b/pyanaconda/anaconda_logging.py
+@@ -282,7 +282,7 @@ class AnacondaLog:
+         """ Make sure messages sent through python's warnings module get logged.
+ 
+             The warnings mechanism is used by some libraries we use,
+-            notably pykickstart.
++            notably the kickstart library.
+         """
+         self.anaconda_logger.warning("%s", warnings.formatwarning(
+                                      message, category, filename, lineno, line))
+diff --git a/pyanaconda/core/kickstart_koema.py b/pyanaconda/core/kickstart_koema.py
+index 49c9241..d7b216c 100644
+--- a/pyanaconda/core/kickstart_koema.py
++++ b/pyanaconda/core/kickstart_koema.py
+@@ -1,6 +1,6 @@
+ # SPDX-License-Identifier: GPL-3.0-or-later
+ #
+-# Koema: what the installer used to take from pykickstart (GPL-2.0-only), written here
++# Koema: what the installer used to take from the Fedora kickstart library (a GPL-2.0-only library), written here
+ # so the installer does not carry that library (ADR 0009). Only the names the installer
+ # still uses: some constants, the exceptions, empty "specifications" and two small
+ # stand-in classes. No kickstart file is read or written.
+diff --git a/pyanaconda/modules/boss/boss.py b/pyanaconda/modules/boss/boss.py
+index 5a4d1f8..526f87a 100755
+--- a/pyanaconda/modules/boss/boss.py
++++ b/pyanaconda/modules/boss/boss.py
+@@ -29,7 +29,6 @@ from pyanaconda.modules.boss.install_manager import InstallManager
+ from pyanaconda.modules.boss.installation import (
+     RunInstallationTask,
+ )
+-from pyanaconda.modules.boss.kickstart_manager import KickstartManager
+ from pyanaconda.modules.boss.module_manager import ModuleManager
+ from pyanaconda.modules.common.base import Service
+ from pyanaconda.modules.common.constants.installation import (
+@@ -38,6 +37,7 @@ from pyanaconda.modules.common.constants.installation import (
+ )
+ from pyanaconda.modules.common.constants.services import BOSS
+ from pyanaconda.modules.common.containers import TaskContainer
++from pyanaconda.modules.common.structures.kickstart import KickstartReport
+ 
+ log = get_module_logger(__name__)
+ 
+@@ -53,7 +53,6 @@ class Boss(Service):
+     def __init__(self):
+         super().__init__()
+         self._module_manager = ModuleManager()
+-        self._kickstart_manager = KickstartManager()
+         self._install_manager = InstallManager()
+         self._installation_task = None
+         self.active_installation_task_changed = Signal()
+@@ -67,10 +66,6 @@ class Boss(Service):
+         self.pending_error_changed.connect(self.module_properties_changed.emit)
+         self.active_installation_task_changed.connect(self.module_properties_changed.emit)
+ 
+-        self._module_manager.module_observers_changed.connect(
+-            self._kickstart_manager.on_module_observers_changed
+-        )
+-
+         self._module_manager.module_observers_changed.connect(
+             self._install_manager.on_module_observers_changed
+         )
+@@ -119,7 +114,8 @@ class Boss(Service):
+         :returns: a kickstart report
+         """
+         log.info("Reading a kickstart file at %s.", path)
+-        return self._kickstart_manager.read_kickstart_file(path)
++        # Koema: the installer does not read kickstart files.
++        return KickstartReport()
+ 
+     def generate_kickstart(self):
+         """Return a kickstart representation of modules.
+@@ -127,7 +123,8 @@ class Boss(Service):
+         :return: a kickstart string
+         """
+         log.info("Generating kickstart data...")
+-        return self._kickstart_manager.generate_kickstart()
++        # Koema: the installer does not write kickstart files.
++        return ""
+ 
+     def collect_requirements(self):
+         """Collect requirements of the modules.
+diff --git a/pyanaconda/modules/common/base/base.py b/pyanaconda/modules/common/base/base.py
+index 76daabe..3cef47a 100644
+--- a/pyanaconda/modules/common/base/base.py
++++ b/pyanaconda/modules/common/base/base.py
+@@ -23,23 +23,14 @@ import warnings
+ from abc import ABC
+ from locale import LC_ALL, setlocale
+ 
+-from pyanaconda.core.kickstart_koema import KickstartError, KickstartParseWarning
+-
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.dbus import DBus
+ from pyanaconda.core.glib import create_main_loop
+-from pyanaconda.core.kickstart.specification import (
+-    KickstartSpecificationHandler,
+-    KickstartSpecificationParser,
+-    NoKickstartSpecification,
+-)
++from pyanaconda.core.kickstart_koema import NoKickstartSpecification
+ from pyanaconda.core.signal import Signal
+ from pyanaconda.core.timer import Timer
+ from pyanaconda.core.util import setenv
+-from pyanaconda.modules.common.structures.kickstart import (
+-    KickstartMessage,
+-    KickstartReport,
+-)
++from pyanaconda.modules.common.structures.kickstart import KickstartReport
+ 
+ log = get_module_logger(__name__)
+ 
+@@ -217,69 +208,14 @@ class KickstartService(Service, KickstartBaseModule):
+         self.kickstarted_changed.emit()
+         log.debug("Kickstarted is set to %s.", value)
+ 
+-    def get_kickstart_handler(self):
+-        """Return a kickstart handler.
+-
+-        :return: a kickstart handler
+-        """
+-        return KickstartSpecificationHandler(self.kickstart_specification)
+-
+-    def get_kickstart_parser(self, handler):
+-        """Return a kickstart parser.
+-
+-        :param handler: a kickstart handler
+-        :return: a kickstart parser
+-        """
+-        return KickstartSpecificationParser(handler, self.kickstart_specification)
+-
+     def read_kickstart(self, s):
+-        """Read the given kickstart string.
+-
+-        The kickstart string should contain only commands and
+-        sections that are defined by the kickstart specification.
+-
+-        :param s: a kickstart string
+-        :return: a kickstart report
+-        """
+-        log.debug("Reading kickstart...")
+-        report = KickstartReport()
+-
+-        try:
+-            handler = self.get_kickstart_handler()
+-            parser = self.get_kickstart_parser(handler)
+-
+-            with warnings.catch_warnings(record=True) as warns:
+-                warnings.simplefilter(action="always", category=KickstartParseWarning)
+-
+-                parser.readKickstartFromString(s)
+-                self.process_kickstart(handler)
+-
+-                for warn in warns:
+-                    if issubclass(warn.category, KickstartParseWarning):
+-                        message = str(warn.message)
+-                        data = KickstartMessage.for_warning(message)
+-                        report.warning_messages.append(data)
+-
+-        except KickstartError as e:
+-            data = KickstartMessage.for_error(e)
+-            report.error_messages.append(data)
+-        else:
+-            self.kickstarted = True
+-
+-        return report
++        """Koema: the installer does not read kickstart; the report is empty."""
++        log.debug("Reading kickstart is not supported.")
++        return KickstartReport()
+ 
+     def generate_kickstart(self):
+-        """Return a kickstart representation of this module.
+-
+-        The kickstart string should contain only commands and
+-        sections that are defined by the kickstart specification.
+-
+-        :return: a kickstart string
+-        """
+-        log.debug("Generating kickstart...")
+-        handler = self.get_kickstart_handler()
+-        self.setup_kickstart(handler)
+-        return str(handler)
++        """Koema: the installer does not write kickstart."""
++        return ""
+ 
+     def configure_with_tasks(self):
+         """Configure the runtime environment.
+diff --git a/pyanaconda/modules/localization/kickstart.py b/pyanaconda/modules/localization/kickstart.py
+index e944208..3a9b9f9 100644
+--- a/pyanaconda/modules/localization/kickstart.py
++++ b/pyanaconda/modules/localization/kickstart.py
+@@ -17,13 +17,9 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pyanaconda.core.kickstart import KickstartSpecification
+-from pyanaconda.core.kickstart import commands as COMMANDS
+ 
++from pyanaconda.core.kickstart_koema import KickstartSpecification
+ 
+-class LocalizationKickstartSpecification(KickstartSpecification):
+ 
+-    commands = {
+-        "keyboard": COMMANDS.Keyboard,
+-        "lang": COMMANDS.Lang,
+-    }
++class LocalizationKickstartSpecification(KickstartSpecification):
++    """Koema: no kickstart, so no commands."""
+diff --git a/pyanaconda/modules/network/kickstart.py b/pyanaconda/modules/network/kickstart.py
+index 384b610..fac7660 100644
+--- a/pyanaconda/modules/network/kickstart.py
++++ b/pyanaconda/modules/network/kickstart.py
+@@ -17,47 +17,17 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.errors import KickstartParseError
+ 
+-from pyanaconda.core.kickstart import KickstartSpecification
+-from pyanaconda.core.kickstart import commands as COMMANDS
+-from pyanaconda.network import is_valid_hostname
++from pyanaconda.core.kickstart_koema import KickstartSpecification
+ 
+-DEFAULT_DEVICE_SPECIFICATION = "link"
+-
+-
+-class Network(COMMANDS.Network):
+-    def parse(self, args):
+-        hostname_only_command = is_hostname_only_network_args(args)
+-        # call the overridden command to do it's job first
+-        retval = super().parse(args)
+-
+-        if hostname_only_command:
+-            retval.bootProto = ""
+ 
+-        if retval.hostname:
+-            (result, reason) = is_valid_hostname(retval.hostname)
+-            if not result:
+-                message = "Hostname '{}' given in network kickstart command is invalid: {}"\
+-                    .format(retval.hostname, reason)
+-                raise KickstartParseError(message, lineno=self.lineno)
+-
+-        return retval
++DEFAULT_DEVICE_SPECIFICATION = "link"
+ 
+ 
+ class NetworkKickstartSpecification(KickstartSpecification):
+-
+-    commands = {
+-        "network": Network,
+-        "firewall": COMMANDS.Firewall,
+-    }
+-
+-    commands_data = {
+-        "NetworkData": COMMANDS.NetworkData,
+-    }
++    """Koema: no kickstart, so no commands."""
+ 
+ 
+-# TODO force moving hostname data into separate line?
+ def update_network_hostname_data(network_data_list, hostname_data):
+     """Apply hostname value to kickstart network data."""
+     hostname_found = False
+diff --git a/pyanaconda/modules/network/nm_client.py b/pyanaconda/modules/network/nm_client.py
+index 51d33b0..0a68c6a 100644
+--- a/pyanaconda/modules/network/nm_client.py
++++ b/pyanaconda/modules/network/nm_client.py
+@@ -277,7 +277,7 @@ def _update_bond_connection_from_ksdata(connection, network_data):
+     :param connection: connection to be updated before adding to NM
+     :type connection: NM.SimpleConnection
+     :param network_data: kickstart configuration
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     s_con = connection.get_setting_connection()
+     s_con.props.type = NM_CONNECTION_TYPE_BOND
+@@ -339,7 +339,7 @@ def _update_team_connection_from_ksdata(connection, network_data):
+     :param connection: connection to be updated before adding to NM
+     :type connection: NM.SimpleConnection
+     :param network_data: kickstart configuration
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     s_con = connection.get_setting_connection()
+     s_con.props.type = "team"
+@@ -355,7 +355,7 @@ def _update_vlan_connection_from_ksdata(connection, network_data):
+     :param connection: connection to be updated before adding to NM
+     :type connection: NM.SimpleConnection
+     :param network_data: kickstart configuration
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     :returns: interface name of the device
+     :rtype: str
+     """
+@@ -381,7 +381,7 @@ def _update_bridge_connection_from_ksdata(connection, network_data):
+     :param connection: connection to be updated before adding to NM
+     :type connection: NM.SimpleConnection
+     :param network_data: kickstart configuration
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     s_con = connection.get_setting_connection()
+     s_con.props.type = NM_CONNECTION_TYPE_BRIDGE
+@@ -410,7 +410,7 @@ def _update_infiniband_connection_from_ksdata(connection, network_data):
+     :param connection: connection to be updated before adding to NM
+     :type connection: NM.SimpleConnection
+     :param network_data: kickstart configuration
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     s_con = connection.get_setting_connection()
+     s_con.props.type = NM_CONNECTION_TYPE_INFINIBAND
+@@ -426,7 +426,7 @@ def _update_ethernet_connection_from_ksdata(connection, network_data, bound_mac)
+     :param connection: connection to be updated before adding to NM
+     :type connection: NM.SimpleConnection
+     :param network_data: kickstart configuration
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     :param bound_mac: MAC address the device name is bound to (ifname=)
+     :type bound_mac: str
+     """
+@@ -469,7 +469,7 @@ def create_connections_from_ksdata(nm_client, network_data, device_name, ifname_
+     """Create NM connections from kickstart configuration.
+ 
+     :param network_data: kickstart configuration
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     :param device_name: name of the device to be configured by kickstart
+     :type device_name: str
+     :param ifname_option_values: list of ifname boot option values
+@@ -566,7 +566,7 @@ def add_connection_from_ksdata(nm_client, network_data, device_name, activate=Fa
+     """Add NM connection created from kickstart configuration.
+ 
+     :param network_data: kickstart configuration
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     :param device_name: name of the device to be configured by kickstart
+     :type device_name: str
+     :param activate: activate the added connection
+@@ -737,7 +737,7 @@ def update_connection_from_ksdata(nm_client, connection, network_data, device_na
+     :param connection: existing NetworkManager connection to be updated
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart network configuration
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     :param device_name: device name the connection should be bound to eventually
+     :type device_name: str
+     :param ifname_option_values: list of ifname boot option values
+@@ -783,7 +783,7 @@ def update_connection_ip_settings_from_ksdata(connection, network_data):
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart configuation containing the IP configuration
+                             to be applied to the connection
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     # ipv4 settings
+     if network_data.noipv4:
+@@ -867,7 +867,7 @@ def update_connection_wired_settings_from_ksdata(connection, network_data):
+     :param connection: existing NetworkManager connection to be updated
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart configuation to be applied to the connection
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     if network_data.mtu:
+         try:
+@@ -972,7 +972,7 @@ def bind_connection(nm_client, connection, bindto, device_name=None, bind_exclus
+     :param bindto: type of binding of the connection (mac address of device name)
+                     - BIND_TO_MAC for mac address
+                     - None for device name (default)
+-    :type bindto: pykickstart --bindto constant
++    :type bindto: kickstart --bindto constant
+     :param device_name: device name for binding
+     :type device_name: str
+     :param bind_exclusively: when binding to an entity, remove reference to the other
+@@ -1471,8 +1471,8 @@ def get_kickstart_network_data(connection, nm_client, network_data_class):
+     :type connection: NM.RemoteConnection
+     :param nm_client: instance of NetworkManager client
+     :type nm_client: NM.Client
+-    :param network_data_class: pykickstart network command data class
+-    :type: pykickstart BaseData
++    :param network_data_class: kickstart network command data class
++    :type: kickstart BaseData
+     :returns: network_data object corresponding to the connection
+     :rtype: network_data_class object instance
+     """
+@@ -1528,7 +1528,7 @@ def _update_nameserver_kickstart_network_data(connection, network_data):
+     :param connection: NetworkManager connection
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart configuration to be modified
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     # --nameserver is used both for ipv4 and ipv6
+     dns_list = []
+@@ -1551,7 +1551,7 @@ def _update_ip4_config_kickstart_network_data(connection, network_data):
+     :param connection: NetworkManager connection
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart configuration to be modified
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     s_ip4_config = connection.get_setting_ip4_config()
+     if not s_ip4_config:
+@@ -1597,7 +1597,7 @@ def _update_ip6_config_kickstart_network_data(connection, network_data):
+     :param connection: NetworkManager connection
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart configuration to be modified
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     s_ip6_config = connection.get_setting_ip6_config()
+     if not s_ip6_config:
+@@ -1632,7 +1632,7 @@ def _update_vlan_kickstart_network_data(nm_client, connection, network_data):
+     :param connection: NetworkManager connection
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart configuration to be modified
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     setting_vlan = connection.get_setting_vlan()
+     if setting_vlan:
+@@ -1655,7 +1655,7 @@ def _update_bond_kickstart_network_data(nm_client, iface, connection, network_da
+     :param connection: NetworkManager connection
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart configuration to be modified
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     ports = get_ports_from_connections(
+         nm_client,
+@@ -1682,7 +1682,7 @@ def _update_bridge_kickstart_network_data(nm_client, iface, connection, network_
+     :param connection: NetworkManager connection
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart configuration to be modified
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     ports = get_ports_from_connections(
+         nm_client,
+@@ -1709,7 +1709,7 @@ def _update_team_kickstart_network_data(nm_client, iface, connection, network_da
+     :param connection: NetworkManager connection
+     :type connection: NM.RemoteConnection
+     :param network_data: kickstart configuration to be modified
+-    :type network_data: pykickstart NetworkData
++    :type network_data: kickstart NetworkData
+     """
+     ports = get_ports_from_connections(
+         nm_client,
+diff --git a/pyanaconda/modules/payloads/kickstart.py b/pyanaconda/modules/payloads/kickstart.py
+index e745ff7..ea982ab 100644
+--- a/pyanaconda/modules/payloads/kickstart.py
++++ b/pyanaconda/modules/payloads/kickstart.py
+@@ -17,283 +17,8 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.constants import (
+-    GROUP_ALL,
+-    GROUP_DEFAULT,
+-    GROUP_REQUIRED,
+-    KS_BROKEN_IGNORE,
+-    KS_MISSING_IGNORE,
+-)
+-from pykickstart.parser import Group, Packages
+-from pykickstart.sections import PackageSection
+-
+-from pyanaconda.core.constants import (
+-    DNF_DEFAULT_REPO_COST,
+-    DNF_DEFAULT_RETRIES,
+-    DNF_DEFAULT_TIMEOUT,
+-    GROUP_PACKAGE_TYPES_ALL,
+-    GROUP_PACKAGE_TYPES_REQUIRED,
+-    MULTILIB_POLICY_ALL,
+-    REPO_ORIGIN_SYSTEM,
+-    REPO_ORIGIN_USER,
+-    RPM_LANGUAGES_ALL,
+-    RPM_LANGUAGES_NONE,
+-    URL_TYPE_BASEURL,
+-    URL_TYPE_METALINK,
+-    URL_TYPE_MIRRORLIST,
+-)
+-from pyanaconda.core.kickstart import KickstartSpecification
+-from pyanaconda.core.kickstart import commands as COMMANDS
+-from pyanaconda.modules.common.structures.packages import (
+-    PackagesConfigurationData,
+-    PackagesSelectionData,
+-)
+-from pyanaconda.modules.common.structures.payload import RepoConfigurationData
+-
+-
+-def convert_ks_repo_to_repo_data(ks_data):
+-    """Convert the kickstart command into a repo configuration.
+-
+-    :param RepoData ks_data: a kickstart data
+-    :return RepoConfigurationData: a repo configuration
+-    """
+-    repo_data = RepoConfigurationData()
+-    repo_data.name = ks_data.name
+-
+-    if ks_data.baseurl:
+-        repo_data.url = ks_data.baseurl
+-        repo_data.type = URL_TYPE_BASEURL
+-    elif ks_data.mirrorlist:
+-        repo_data.url = ks_data.mirrorlist
+-        repo_data.type = URL_TYPE_MIRRORLIST
+-    elif ks_data.metalink:
+-        repo_data.url = ks_data.metalink
+-        repo_data.type = URL_TYPE_METALINK
+-
+-    if not repo_data.url:
+-        repo_data.origin = REPO_ORIGIN_SYSTEM
+-    else:
+-        repo_data.origin = REPO_ORIGIN_USER
+-
+-    repo_data.proxy = ks_data.proxy or ""
+-    repo_data.cost = ks_data.cost or DNF_DEFAULT_REPO_COST
+-    repo_data.included_packages = ks_data.includepkgs
+-    repo_data.excluded_packages = ks_data.excludepkgs
+-    repo_data.installation_enabled = ks_data.install
+-
+-    repo_data.ssl_verification_enabled = not ks_data.noverifyssl
+-    repo_data.ssl_configuration.ca_cert_path = ks_data.sslcacert or ""
+-    repo_data.ssl_configuration.client_cert_path = ks_data.sslclientcert or ""
+-    repo_data.ssl_configuration.client_key_path = ks_data.sslclientkey or ""
+-
+-    return repo_data
+-
+-
+-def convert_repo_data_to_ks_repo(repo_data):
+-    """Convert the repo configuration into a kickstart command.
+-
+-    :param RepoConfigurationData repo_data: a repo configuration
+-    :return RepoData: a kickstart data
+-    """
+-    ks_data = COMMANDS.RepoData()
+-    ks_data.name = repo_data.name
+-
+-    if repo_data.type == URL_TYPE_BASEURL:
+-        ks_data.baseurl = repo_data.url
+-    elif repo_data.type == URL_TYPE_MIRRORLIST:
+-        ks_data.mirrorlist = repo_data.url
+-    elif repo_data.type == URL_TYPE_METALINK:
+-        ks_data.metalink = repo_data.url
+-
+-    ks_data.proxy = repo_data.proxy
+-    ks_data.noverifyssl = not repo_data.ssl_verification_enabled
+-    ks_data.sslcacert = repo_data.ssl_configuration.ca_cert_path
+-    ks_data.sslclientcert = repo_data.ssl_configuration.client_cert_path
+-    ks_data.sslclientkey = repo_data.ssl_configuration.client_key_path
+-
+-    if repo_data.cost != DNF_DEFAULT_REPO_COST:
+-        ks_data.cost = repo_data.cost
+-
+-    ks_data.includepkgs = repo_data.included_packages
+-    ks_data.excludepkgs = repo_data.excluded_packages
+-    ks_data.install = repo_data.installation_enabled
+-
+-    return ks_data
+-
+-
+-def convert_ks_data_to_packages_configuration(ks_data):
+-    """Convert the kickstart data into a packages configuration.
+-
+-    :param KickstartHandler ks_data: a kickstart data
+-    :return PackagesSelectionData: a packages selection data
+-    """
+-    configuration = PackagesConfigurationData()
+-    configuration.docs_excluded = ks_data.packages.excludeDocs
+-    configuration.weakdeps_excluded = ks_data.packages.excludeWeakdeps
+-
+-    if ks_data.packages.handleMissing == KS_MISSING_IGNORE:
+-        configuration.missing_ignored = True
+-
+-    if ks_data.packages.handleBroken == KS_BROKEN_IGNORE:
+-        configuration.broken_ignored = True
+-
+-    if ks_data.packages.instLangs == "":
+-        configuration.languages = RPM_LANGUAGES_NONE
+-    elif ks_data.packages.instLangs is not None:
+-        configuration.languages = ks_data.packages.instLangs
+-
+-    if ks_data.packages.multiLib:
+-        configuration.multilib_policy = MULTILIB_POLICY_ALL
+-
+-    if ks_data.packages.timeout is not None:
+-        configuration.timeout = ks_data.packages.timeout
+-
+-    if ks_data.packages.retries is not None:
+-        configuration.retries = ks_data.packages.retries
+-
+-    return configuration
+-
+-
+-def convert_packages_configuration_to_ksdata(configuration, ks_data):
+-    """Convert the packages configuration into a kickstart data.
+-
+-    :param PackagesConfigurationData configuration: a packages configuration data
+-    :param KickstartHandler ks_data: a kickstart data to modify
+-    """
+-    ks_data.packages.excludeDocs = configuration.docs_excluded
+-    ks_data.packages.excludeWeakdeps = configuration.weakdeps_excluded
+-
+-    if configuration.missing_ignored:
+-        ks_data.packages.handleMissing = KS_MISSING_IGNORE
+-
+-    if configuration.broken_ignored:
+-        ks_data.packages.handleBroken = KS_BROKEN_IGNORE
+-
+-    if configuration.languages == RPM_LANGUAGES_NONE:
+-        ks_data.packages.instLangs = ""
+-    elif configuration.languages != RPM_LANGUAGES_ALL:
+-        ks_data.packages.instLangs = configuration.languages
+-
+-    if configuration.multilib_policy == MULTILIB_POLICY_ALL:
+-        ks_data.packages.multiLib = True
+-
+-    if configuration.timeout != DNF_DEFAULT_TIMEOUT:
+-        ks_data.packages.timeout = configuration.timeout
+-
+-    if configuration.retries != DNF_DEFAULT_RETRIES:
+-        ks_data.packages.retries = configuration.retries
+-
+-
+-def convert_ks_data_to_packages_selection(ks_data):
+-    """Convert the kickstart data into a packages selection.
+-
+-    :param KickstartHandler ks_data: a kickstart data
+-    :return PackagesSelectionData: a packages selection data
+-    """
+-    selection = PackagesSelectionData()
+-    selection.core_group_enabled = not ks_data.packages.nocore
+-    selection.default_environment_enabled = ks_data.packages.default
+-
+-    if ks_data.packages.environment is not None:
+-        selection.environment = ks_data.packages.environment
+-
+-    selection.packages = ks_data.packages.packageList
+-    selection.excluded_packages = ks_data.packages.excludedList
+-
+-    for group in ks_data.packages.groupList:
+-        selection.groups.append(group.name)
+-
+-        if group.include == GROUP_ALL:
+-            selection.groups_package_types[group.name] = GROUP_PACKAGE_TYPES_ALL
+-
+-        if group.include == GROUP_REQUIRED:
+-            selection.groups_package_types[group.name] = GROUP_PACKAGE_TYPES_REQUIRED
+-
+-    for group in ks_data.packages.excludedGroupList:
+-        selection.excluded_groups.append(group.name)
+-
+-    return selection
+-
+-
+-def convert_packages_selection_to_ksdata(selection, ks_data):
+-    """Convert the packages selection into a kickstart data.
+-
+-    :param PackagesSelectionData selection: a packages selection data
+-    :param KickstartHandler ks_data: a kickstart data to modify
+-    """
+-    # The empty packages section won't be printed without seen set to True.
+-    ks_data.packages.seen = True
+-    ks_data.packages.nocore = not selection.core_group_enabled
+-    ks_data.packages.default = selection.default_environment_enabled
+-
+-    if selection.environment:
+-        ks_data.packages.environment = selection.environment
+-
+-    ks_data.packages.packageList = selection.packages
+-    ks_data.packages.excludedList = selection.excluded_packages
+-
+-    for group_name in selection.groups:
+-        package_types = selection.groups_package_types.get(
+-            group_name, []
+-        )
+-        group_include = GROUP_DEFAULT
+-
+-        if set(package_types) == set(GROUP_PACKAGE_TYPES_ALL):
+-            group_include = GROUP_ALL
+-
+-        if set(package_types) == set(GROUP_PACKAGE_TYPES_REQUIRED):
+-            group_include = GROUP_REQUIRED
+-
+-        ks_group = create_ks_group(
+-            name=group_name,
+-            include=group_include
+-        )
+-        ks_data.packages.groupList.append(ks_group)
+-
+-    for group_name in selection.excluded_groups:
+-        ks_group = create_ks_group(
+-            name=group_name
+-        )
+-        ks_data.packages.excludedGroupList.append(ks_group)
+-
+-
+-def create_ks_group(name, include=GROUP_DEFAULT):
+-    """Create a new instance of a kickstart group.
+-
+-    :param name: a name of the group
+-    :param include: a level of inclusion
+-    :return: a kickstart group object
+-    """
+-    return Group(name=name, include=include)
++from pyanaconda.core.kickstart_koema import KickstartSpecification
+ 
+ 
+ class PayloadKickstartSpecification(KickstartSpecification):
+-    """The kickstart specification of the Payloads module."""
+-
+-    commands = {
+-        "cdrom": COMMANDS.Cdrom,
+-        "harddrive": COMMANDS.HardDrive,
+-        "hmc": COMMANDS.Hmc,
+-        "liveimg": COMMANDS.Liveimg,
+-        "module": COMMANDS.Module,
+-        "nfs": COMMANDS.NFS,
+-        "ostreecontainer": COMMANDS.OSTreeContainer,
+-        "ostreesetup": COMMANDS.OSTreeSetup,
+-        "bootc": COMMANDS.Bootc,
+-        "repo": COMMANDS.Repo,
+-        "url": COMMANDS.Url
+-    }
+-
+-    commands_data = {
+-        "ModuleData": COMMANDS.ModuleData,
+-        "RepoData": COMMANDS.RepoData,
+-
+-    }
+-
+-    sections = {
+-        "packages": PackageSection
+-    }
+-
+-    sections_data = {
+-        "packages": Packages
+-    }
++    """Koema: no kickstart, so no commands."""
+diff --git a/pyanaconda/modules/payloads/payload/dnf/dnf.py b/pyanaconda/modules/payloads/payload/dnf/dnf.py
+index c09c78e..6e50118 100644
+--- a/pyanaconda/modules/payloads/payload/dnf/dnf.py
++++ b/pyanaconda/modules/payloads/payload/dnf/dnf.py
+@@ -26,14 +26,6 @@ from pyanaconda.modules.common.structures.packages import (
+ )
+ from pyanaconda.modules.payloads.base.utils import calculate_required_space
+ from pyanaconda.modules.payloads.constants import PayloadType, SourceType
+-from pyanaconda.modules.payloads.kickstart import (
+-    convert_ks_data_to_packages_configuration,
+-    convert_ks_data_to_packages_selection,
+-    convert_ks_repo_to_repo_data,
+-    convert_packages_configuration_to_ksdata,
+-    convert_packages_selection_to_ksdata,
+-    convert_repo_data_to_ks_repo,
+-)
+ from pyanaconda.modules.payloads.payload.dnf.dnf_interface import DNFInterface
+ from pyanaconda.modules.payloads.payload.dnf.dnf_manager import DNFManager
+ from pyanaconda.modules.payloads.payload.dnf.initialization import (
+@@ -217,67 +209,6 @@ class DNFModule(PayloadBase):
+         self._packages_kickstarted = value
+         log.debug("Are the packages set from a kickstart? %s", value)
+ 
+-    def process_kickstart(self, data):
+-        """Process the kickstart data."""
+-        self._process_kickstart_sources(data)
+-        self._process_kickstart_repositories(data)
+-        self._process_kickstart_packages(data)
+-
+-    def _process_kickstart_sources(self, data):
+-        """Process the kickstart sources."""
+-        source_type = SourceFactory.get_rpm_type_for_kickstart(data)
+-
+-        if source_type is None:
+-            return
+-
+-        source = SourceFactory.create_source(source_type)
+-        source.process_kickstart(data)
+-        self.add_source(source)
+-
+-    def _process_kickstart_repositories(self, data):
+-        """Process the kickstart repositories."""
+-        repositories = list(map(
+-            convert_ks_repo_to_repo_data,
+-            data.repo.dataList()
+-        ))
+-        self.set_repositories(repositories)
+-
+-    def _process_kickstart_packages(self, data):
+-        """Process the kickstart packages."""
+-        selection = convert_ks_data_to_packages_selection(data)
+-        self.set_packages_selection(selection)
+-        self.set_packages_kickstarted(data.packages.seen)
+-
+-        configuration = convert_ks_data_to_packages_configuration(data)
+-        self.set_packages_configuration(configuration)
+-
+-    def setup_kickstart(self, data):
+-        """Setup the kickstart data."""
+-        self._set_up_kickstart_sources(data)
+-        self._set_up_kickstart_repositories(data)
+-        self._set_up_kickstart_packages(data)
+-
+-    def _set_up_kickstart_sources(self, data):
+-        """Set up the kickstart sources."""
+-        for source in self.sources:
+-            source.setup_kickstart(data)
+-
+-    def _set_up_kickstart_repositories(self, data):
+-        """Set up the kickstart repositories."""
+-        # Don't include disabled repositories.
+-        enabled_repositories = list(filter(
+-            lambda r: r.enabled, self.repositories
+-        ))
+-        data.repo.repoList = list(map(
+-            convert_repo_data_to_ks_repo,
+-            enabled_repositories
+-        ))
+-
+-    def _set_up_kickstart_packages(self, data):
+-        """Set up the kickstart packages selection."""
+-        convert_packages_selection_to_ksdata(self.packages_selection, data)
+-        convert_packages_configuration_to_ksdata(self.packages_configuration, data)
+-
+     def _update_protected_devices(self):
+         """Protect devices specified by installation sources."""
+         previous_devices = self._protected_devices
+diff --git a/pyanaconda/modules/payloads/source/factory.py b/pyanaconda/modules/payloads/source/factory.py
+index 12c61dd..8edadac 100644
+--- a/pyanaconda/modules/payloads/source/factory.py
++++ b/pyanaconda/modules/payloads/source/factory.py
+@@ -112,7 +112,7 @@ class SourceFactory:
+ 
+         This method will mimic behavior of method command which will take first from the list
+         and ignore rest of the commands. If we want to improve this behavior we should do that
+-        in the pykickstart instead.
++        in the kickstart instead.
+ 
+         :param ks_data: kickstart data from DNF payload
+         :return: SourceType value
+diff --git a/pyanaconda/modules/runtime/kickstart.py b/pyanaconda/modules/runtime/kickstart.py
+index 7ffbca9..c870ecf 100644
+--- a/pyanaconda/modules/runtime/kickstart.py
++++ b/pyanaconda/modules/runtime/kickstart.py
+@@ -17,48 +17,9 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.sections import (
+-    OnErrorScriptSection,
+-    PostScriptSection,
+-    PreInstallScriptSection,
+-    TracebackScriptSection,
+-)
+ 
+-from pyanaconda.core.kickstart import KickstartSpecification
+-from pyanaconda.core.kickstart import commands as COMMANDS
+-from pyanaconda.kickstart import AnacondaKSScript
++from pyanaconda.core.kickstart_koema import KickstartSpecification
+ 
+ 
+ class RuntimeKickstartSpecification(KickstartSpecification):
+-    """Kickstart specification of the runtime module."""
+-
+-    commands = {
+-        "driverdisk": COMMANDS.DriverDisk,
+-        "mediacheck": COMMANDS.MediaCheck,
+-        "sshpw": COMMANDS.SshPw,
+-        "updates": COMMANDS.Updates,
+-        "logging": COMMANDS.Logging,
+-        "rescue": COMMANDS.Rescue,
+-        "eula": COMMANDS.Eula,
+-        "graphical": COMMANDS.DisplayMode,
+-        "text": COMMANDS.DisplayMode,
+-        "cmdline": COMMANDS.DisplayMode,
+-        "vnc": COMMANDS.Vnc,
+-        "rdp": COMMANDS.RDP,
+-        "reboot": COMMANDS.Reboot,
+-        "poweroff": COMMANDS.Reboot,
+-        "shutdown": COMMANDS.Reboot,
+-        "halt": COMMANDS.Reboot
+-    }
+-
+-    commands_data = {
+-        "DriverDiskData": COMMANDS.DriverDiskData,
+-        "SshPwData": COMMANDS.SshPwData,
+-    }
+-
+-    sections = {
+-        "pre-install": lambda handler: PreInstallScriptSection(handler, dataObj=AnacondaKSScript),
+-        "post": lambda handler: PostScriptSection(handler, dataObj=AnacondaKSScript),
+-        "onerror": lambda handler: OnErrorScriptSection(handler, dataObj=AnacondaKSScript),
+-        "traceback": lambda handler: TracebackScriptSection(handler, dataObj=AnacondaKSScript),
+-    }
++    """Koema: no kickstart, so no commands."""
+diff --git a/pyanaconda/modules/security/kickstart.py b/pyanaconda/modules/security/kickstart.py
+index 36be1fe..9fabf22 100644
+--- a/pyanaconda/modules/security/kickstart.py
++++ b/pyanaconda/modules/security/kickstart.py
+@@ -17,25 +17,9 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pykickstart.parser import Certificate
+-from pykickstart.sections import CertificateSection
+ 
+-from pyanaconda.core.kickstart import KickstartSpecification
+-from pyanaconda.core.kickstart import commands as COMMANDS
++from pyanaconda.core.kickstart_koema import KickstartSpecification
+ 
+ 
+ class SecurityKickstartSpecification(KickstartSpecification):
+-
+-    commands = {
+-        "authselect": COMMANDS.Authselect,
+-        "selinux": COMMANDS.SELinux,
+-        "realm": COMMANDS.Realm
+-    }
+-
+-    sections = {
+-        "certificate": (CertificateSection, Certificate)
+-    }
+-
+-    sections_data = {
+-        "certificate": (Certificate, "certificates")
+-    }
++    """Koema: no kickstart, so no commands."""
+diff --git a/pyanaconda/modules/services/kickstart.py b/pyanaconda/modules/services/kickstart.py
+index 629f85d..4778d96 100644
+--- a/pyanaconda/modules/services/kickstart.py
++++ b/pyanaconda/modules/services/kickstart.py
+@@ -17,15 +17,9 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pyanaconda.core.kickstart import KickstartSpecification
+-from pyanaconda.core.kickstart import commands as COMMANDS
+ 
++from pyanaconda.core.kickstart_koema import KickstartSpecification
+ 
+-class ServicesKickstartSpecification(KickstartSpecification):
+ 
+-    commands = {
+-        "firstboot": COMMANDS.Firstboot,
+-        "services": COMMANDS.Services,
+-        "skipx": COMMANDS.SkipX,
+-        "xconfig": COMMANDS.XConfig,
+-    }
++class ServicesKickstartSpecification(KickstartSpecification):
++    """Koema: no kickstart, so no commands."""
+diff --git a/pyanaconda/modules/storage/kickstart.py b/pyanaconda/modules/storage/kickstart.py
+index 4f28c4e..78064b6 100644
+--- a/pyanaconda/modules/storage/kickstart.py
++++ b/pyanaconda/modules/storage/kickstart.py
+@@ -17,26 +17,17 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from blivet.fcoe import fcoe
+-from blivet.formats import get_format
+-from blivet.formats.disklabel import DiskLabel
+-from blivet.iscsi import iscsi
+-from blivet.zfcp import zfcp
+-from pykickstart.constants import CLEARPART_TYPE_NONE
+-from pykickstart.errors import KickstartParseError
+-
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.constants import FIPS_PASSPHRASE_MIN_LENGTH
+ from pyanaconda.core.i18n import _
+ from pyanaconda.core.kernel import kernel_arguments
+-from pyanaconda.core.kickstart import KickstartSpecification
+-from pyanaconda.core.kickstart import commands as COMMANDS
+ from pyanaconda.core.storage import device_matches
+-from pyanaconda.modules.common.constants.services import NETWORK
+-from pyanaconda.network import get_supported_devices, wait_for_network_devices
++from pyanaconda.core.kickstart_koema import KickstartSpecification, KickstartParseError
++
+ 
+ log = get_module_logger(__name__)
+ 
++
+ __all__ = ["StorageKickstartSpecification"]
+ 
+ 
+@@ -82,254 +73,5 @@ def fips_check_luks_passphrase(luks_passphrase, command_name, line_number):
+     )
+ 
+ 
+-class AutoPart(COMMANDS.AutoPart):
+-    """The autopart kickstart command."""
+-
+-    def parse(self, args):
+-        retval = super().parse(args)
+-
+-        if self.fstype:
+-            fmt = get_format(self.fstype)
+-
+-            if not fmt or fmt.type is None:
+-                raise KickstartParseError(_("File system type \"{}\" given in autopart command is "
+-                                            "invalid.").format(self.fstype), lineno=self.lineno)
+-
+-        fips_check_luks_passphrase(self.passphrase, "autopart", self.lineno)
+-
+-        return retval
+-
+-
+-class BTRFS(COMMANDS.BTRFS):
+-    """The btrfs kickstart command."""
+-
+-    def parse(self, args):
+-        """Parse the command."""
+-        retval = super().parse(args)
+-
+-        # Check the file system type.
+-        fmt = get_format("btrfs")
+-
+-        if not fmt.supported or not fmt.formattable:
+-            msg = _("Btrfs file system is not supported.")
+-            raise KickstartParseError(msg, lineno=self.lineno)
+-
+-        return retval
+-
+-
+-class ClearPart(COMMANDS.ClearPart):
+-    """The clearpart kickstart command.
+-
+-    Device name resolution (glob expansion via get_device_names) is
+-    deferred to DiskInitializationModule.process_kickstart() so that
+-    iSCSI, zFCP, and FCoE disks created during parsing are available
+-    regardless of command ordering in the kickstart file.
+-
+-    Note: after this change, glob patterns like ``clearpart --drives=sd*``
+-    that appear before ``iscsi`` will now resolve after iSCSI disks are
+-    available, potentially matching more devices than before. This is the
+-    correct behavior but differs from the old parse-order-dependent
+-    resolution.
+-    """
+-
+-    def parse(self, args):
+-        """Parse the command."""
+-        retval = super().parse(args)
+-
+-        if retval.type is None:
+-            retval.type = CLEARPART_TYPE_NONE
+-
+-        if self.disklabel and self.disklabel not in DiskLabel.get_platform_label_types():
+-            raise KickstartParseError(_("Disklabel \"{}\" given in clearpart command is not "
+-                                        "supported on this platform.").format(self.disklabel),
+-                                      lineno=self.lineno)
+-
+-        return retval
+-
+-
+-class IgnoreDisk(COMMANDS.IgnoreDisk):
+-    """The ignoredisk kickstart command.
+-
+-    Device name resolution (glob expansion via get_device_names) is
+-    deferred to DiskSelectionModule.process_kickstart() so that iSCSI,
+-    zFCP, and FCoE disks created during parsing are available regardless
+-    of command ordering in the kickstart file.
+-    """
+-
+-
+-
+-class Fcoe(COMMANDS.Fcoe):
+-    def parse(self, args):
+-        fc = super().parse(args)
+-
+-        if fc.nic not in [dev.device_name for dev in get_supported_devices()]:
+-            raise KickstartParseError(_("NIC \"{}\" given in fcoe command does not "
+-                                        "exist.").format(fc.nic), lineno=self.lineno)
+-
+-        if fc.nic in (info[0] for info in fcoe.nics):
+-            log.info("Kickstart fcoe device %s was already added from EDD, ignoring.", fc.nic)
+-        else:
+-            msg = fcoe.add_san(nic=fc.nic, dcb=fc.dcb, auto_vlan=True)
+-
+-            if not msg:
+-                msg = "Succeeded."
+-                fcoe.added_nics.append(fc.nic)
+-
+-            log.info("Adding FCoE SAN on %s: %s", fc.nic, msg)
+-
+-        return fc
+-
+-
+-class Iscsi(COMMANDS.Iscsi):
+-    def parse(self, args):
+-        tg = super().parse(args)
+-
+-        if tg.iface:
+-            if not wait_for_network_devices([tg.iface]):
+-                raise KickstartParseError(
+-                    lineno=self.lineno,
+-                    msg=_("Network interface \"{nic}\" required by iSCSI \"{iscsi_target}\" "
+-                          "target is not up.").format(
+-                              nic=tg.iface,
+-                              iscsi_target=tg.target
+-                          )
+-                )
+-
+-        mode = iscsi.mode
+-        if mode == "none":
+-            if tg.iface:
+-                network_proxy = NETWORK.get_proxy()
+-                activated_ifaces = network_proxy.GetActivatedInterfaces()
+-                iscsi.create_interfaces(activated_ifaces)
+-        elif ((mode == "bind" and not tg.iface) or (mode == "default" and tg.iface)):
+-            raise KickstartParseError(
+-                lineno=self.lineno,
+-                msg=_("iscsi --iface must be specified (binding used) either for all targets "
+-                      "or for none")
+-            )
+-
+-        try:
+-            if tg.target:
+-                log.info("adding iscsi target %s at %s:%d via %s",
+-                         tg.target, tg.ipaddr, tg.port, tg.iface)
+-            else:
+-                log.info("adding all iscsi targets discovered at %s:%d via %s",
+-                         tg.ipaddr, tg.port, tg.iface)
+-            iscsi.add_target(tg.ipaddr, tg.port, tg.user,
+-                             tg.password, tg.user_in,
+-                             tg.password_in,
+-                             target=tg.target,
+-                             iface=tg.iface)
+-        except (IOError, ValueError) as e:
+-            raise KickstartParseError(lineno=self.lineno, msg=str(e)) from e
+-
+-        return tg
+-
+-
+-class IscsiName(COMMANDS.IscsiName):
+-    def parse(self, args):
+-        retval = super().parse(args)
+-
+-        iscsi.initiator = self.iscsiname
+-        return retval
+-
+-
+-class LogVol(COMMANDS.LogVol):
+-    def parse(self, args):
+-        retval = super().parse(args)
+-
+-        fips_check_luks_passphrase(retval.passphrase, "logvol", self.lineno)
+-
+-        return retval
+-
+-
+-class Partition(COMMANDS.Partition):
+-    def parse(self, args):
+-        retval = super().parse(args)
+-
+-        fips_check_luks_passphrase(retval.passphrase, self.currentCmd, self.lineno)
+-
+-        return retval
+-
+-
+-class Raid(COMMANDS.Raid):
+-    def parse(self, args):
+-        retval = super().parse(args)
+-
+-        fips_check_luks_passphrase(retval.passphrase, "raid", self.lineno)
+-
+-        return retval
+-
+-
+-class Snapshot(COMMANDS.Snapshot):
+-    """The snapshot kickstart command."""
+-
+-    def parse(self, args):
+-        request = super().parse(args)
+-
+-        if not request.origin.count('/') == 1:
+-            raise KickstartParseError(_("Incorrectly specified origin of the snapshot. Use "
+-                                        "format \"VolGroup/LV-name\""), lineno=request.lineno)
+-
+-        return request
+-
+-
+-class ZFCP(COMMANDS.ZFCP):
+-    """The zfcp kickstart command."""
+-
+-    def parse(self, args):
+-        fcp = super().parse(args)
+-
+-        # We need to bring the device online before we check
+-        # device names in other commands. See commit: 4e038ca
+-        try:
+-            zfcp.add_fcp(fcp.devnum, fcp.wwpn, fcp.fcplun)
+-        except ValueError as e:
+-            log.warning(str(e))
+-
+-        return fcp
+-
+-
+ class StorageKickstartSpecification(KickstartSpecification):
+-    """Kickstart specification of the storage module."""
+-
+-    commands = {
+-        "autopart": AutoPart,
+-        "bootloader": COMMANDS.Bootloader,
+-        "btrfs": BTRFS,
+-        "clearpart": ClearPart,
+-        "fcoe": Fcoe,
+-        "ignoredisk": IgnoreDisk,
+-        "iscsi": Iscsi,
+-        "iscsiname": IscsiName,
+-        "logvol": LogVol,
+-        "mount": COMMANDS.Mount,
+-        "nvdimm": COMMANDS.Nvdimm,
+-        "part": Partition,
+-        "partition": Partition,
+-        "raid": Raid,
+-        "reqpart": COMMANDS.ReqPart,
+-        "snapshot": Snapshot,
+-        "stratisfs": COMMANDS.StratisFs,
+-        "stratispool": COMMANDS.StratisPool,
+-        "volgroup": COMMANDS.VolGroup,
+-        "zerombr": COMMANDS.ZeroMbr,
+-        "zfcp": ZFCP,
+-        "zipl": COMMANDS.Zipl
+-    }
+-
+-    commands_data = {
+-        "BTRFSData": COMMANDS.BTRFSData,
+-        "FcoeData": COMMANDS.FcoeData,
+-        "IscsiData": COMMANDS.IscsiData,
+-        "LogVolData": COMMANDS.LogVolData,
+-        "MountData": COMMANDS.MountData,
+-        "NvdimmData": COMMANDS.NvdimmData,
+-        "PartData": COMMANDS.PartData,
+-        "RaidData": COMMANDS.RaidData,
+-        "SnapshotData": COMMANDS.SnapshotData,
+-        "StratisFsData": COMMANDS.StratisFsData,
+-        "StratisPoolData": COMMANDS.StratisPoolData,
+-        "VolGroupData": COMMANDS.VolGroupData,
+-        "ZFCPData": COMMANDS.ZFCPData,
+-    }
++    """Koema: no kickstart, so no commands."""
+diff --git a/pyanaconda/modules/timezone/kickstart.py b/pyanaconda/modules/timezone/kickstart.py
+index f88de9b..171e737 100644
+--- a/pyanaconda/modules/timezone/kickstart.py
++++ b/pyanaconda/modules/timezone/kickstart.py
+@@ -17,17 +17,9 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pyanaconda.core.kickstart import KickstartSpecification
+-from pyanaconda.core.kickstart import commands as COMMANDS
+ 
++from pyanaconda.core.kickstart_koema import KickstartSpecification
+ 
+-class TimezoneKickstartSpecification(KickstartSpecification):
+-
+-    commands = {
+-        "timezone": COMMANDS.Timezone,
+-        "timesource": COMMANDS.Timesource,
+-    }
+ 
+-    commands_data = {
+-        "TimesourceData": COMMANDS.TimesourceData,
+-    }
++class TimezoneKickstartSpecification(KickstartSpecification):
++    """Koema: no kickstart, so no commands."""
+diff --git a/pyanaconda/modules/users/kickstart.py b/pyanaconda/modules/users/kickstart.py
+index 7dc3f70..8c61f13 100644
+--- a/pyanaconda/modules/users/kickstart.py
++++ b/pyanaconda/modules/users/kickstart.py
+@@ -17,21 +17,9 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-from pyanaconda.core.kickstart import KickstartSpecification
+-from pyanaconda.core.kickstart import commands as COMMANDS
+ 
++from pyanaconda.core.kickstart_koema import KickstartSpecification
+ 
+-class UsersKickstartSpecification(KickstartSpecification):
+-
+-    commands = {
+-        "rootpw": COMMANDS.RootPw,
+-        "user": COMMANDS.User,
+-        "group": COMMANDS.Group,
+-        "sshkey": COMMANDS.SshKey
+-    }
+ 
+-    commands_data = {
+-        "UserData": COMMANDS.UserData,
+-        "GroupData": COMMANDS.GroupData,
+-        "SshKeyData": COMMANDS.SshKeyData
+-    }
++class UsersKickstartSpecification(KickstartSpecification):
++    """Koema: no kickstart, so no commands."""
+diff --git a/pyanaconda/rescue.py b/pyanaconda/rescue.py
+index a113850..66c0ad4 100644
+--- a/pyanaconda/rescue.py
++++ b/pyanaconda/rescue.py
+@@ -152,11 +152,11 @@ class Rescue:
+ 
+         Initialization:
+         rescue_data - data of rescue command seen in kickstart
+-                      <pykickstart.commands.rescue.XX_Rescue>
++                      <rescue command>
+         reboot      - flag for rebooting after finishing
+                       bool
+         scritps     - kickstart scripts to be run after mounting root
+-                      <pyanaconda.kickstart.AnacondaKSScript>
++                      <script>
+ 
+     """
+     def __init__(self, rescue_data=None, reboot=False, scripts=None, rescue_nomount=True):
+diff --git a/pyanaconda/startup_utils.py b/pyanaconda/startup_utils.py
+index 18f7f83..8a0337e 100644
+--- a/pyanaconda/startup_utils.py
++++ b/pyanaconda/startup_utils.py
+@@ -26,7 +26,7 @@ from blivet.arch import is_s390
+ from blivet.util import total_memory
+ from dasbus.typing import Int, get_variant
+ 
+-from pyanaconda import anaconda_logging, kickstart, network, ntp
++from pyanaconda import anaconda_logging, network, ntp
+ from pyanaconda.anaconda_loggers import get_module_logger, get_stdout_logger
+ from pyanaconda.core.configuration.anaconda import conf
+ from pyanaconda.core.constants import (
+@@ -43,6 +43,7 @@ from pyanaconda.core.constants import (
+     DisplayModes,
+ )
+ from pyanaconda.core.hw import minimal_memory_needed
++from pyanaconda.core.kickstart_koema import KickstartDataStandIn
+ from pyanaconda.core.i18n import _
+ from pyanaconda.core.payload import ProxyString, ProxyStringError
+ from pyanaconda.core.product import (
+@@ -502,8 +503,9 @@ def run_pre_scripts(ks_path):
+ 
+     :param ks_path: a path to a kickstart file or None
+     """
++    # Koema: no kickstart, so no %pre scripts.
+     if ks_path is not None:
+-        kickstart.preScriptPass(ks_path)
++        log.warning("Kickstart files are not supported, %s ignored.", ks_path)
+ 
+ 
+ def parse_kickstart(ks_path, strict_mode=False):
+@@ -513,13 +515,11 @@ def parse_kickstart(ks_path, strict_mode=False):
+     :param strict_mode: process warnings as errors if True
+     :returns: kickstart parsed to a data model
+     """
+-    ksdata = kickstart.AnacondaKSHandler()
+-
++    # Koema: nothing is parsed; the client only gets an empty stand-in for its "ksdata".
+     if ks_path is not None:
+-        log.info("Parsing kickstart: %s", ks_path)
+-        kickstart.parseKickstart(ksdata, ks_path, strict_mode=strict_mode)
++        log.warning("Kickstart files are not supported, %s ignored.", ks_path)
+ 
+-    return ksdata
++    return KickstartDataStandIn()
+ 
+ 
+ def initialize_system_clock():
+diff --git a/pyanaconda/ui/common.py b/pyanaconda/ui/common.py
+index 0f3e575..d04e355 100644
+--- a/pyanaconda/ui/common.py
++++ b/pyanaconda/ui/common.py
+@@ -42,7 +42,7 @@ class UIObject:
+ 
+            Instance attributes:
+ 
+-           data     -- An instance of a pykickstart Handler object.  The Hub
++           data     -- An instance of a kickstart Handler object.  The Hub
+                        never directly uses this instance.  Instead, it passes
+                        it down into Spokes when they are created and applied.
+                        The Hub simply stores this instance so it doesn't need
+@@ -211,7 +211,7 @@ class Spoke(Screen):
+            in the anaconda class, as that would be a big mess.  Instead, a
+            Spoke may count on the following:
+ 
+-           data         -- An instance of a pykickstart Handler object.  The
++           data         -- An instance of a kickstart Handler object.  The
+                            Spoke uses this to populate its UI with defaults
+                            and to pass results back after it has run. The data
+                            property must be implemented by classes inherting
+@@ -542,7 +542,7 @@ class Hub(Screen):
+            in the anaconda class, as that would be a big mess.  Instead, a
+            Hub may count on the following:
+ 
+-           data         -- An instance of a pykickstart Handler object.  The
++           data         -- An instance of a kickstart Handler object.  The
+                            Hub uses this to populate its UI with defaults
+                            and to pass results back after it has run. The data
+                            property must be implemented by classes inheriting

@@ -1,0 +1,114 @@
+Koema: the initramfs and the kernel line of an encrypted root.
+
+A mkinitcpio drop-in with HOOKS that has keyboard, sd-vconsole and sd-encrypt before filesystems,
+written before mkinitcpio -P when the root is on LUKS; systemd.gpt_auto=0 when any device is LUKS
+(gpt-auto would open the "Linux home" LUKS partition by itself and the crypttab unit would fail).
+
+diff --color -ruN a/pyanaconda/modules/storage/bootloader/base.py b/pyanaconda/modules/storage/bootloader/base.py
+--- a/pyanaconda/modules/storage/bootloader/base.py
++++ b/pyanaconda/modules/storage/bootloader/base.py
+@@ -824,6 +824,12 @@
+         fcoe_proxy = STORAGE.get_proxy(FCOE)
+         iscsi_proxy = STORAGE.get_proxy(ISCSI)
+ 
++        # Koema: the encrypted devices are all in /etc/crypttab and /etc/fstab. Without this, systemd's
++        # gpt-auto opens a "Linux home" LUKS partition by itself, as "home", and the crypttab unit of
++        # the same partition fails with "busy".
++        if any(device.format.type == "luks" for device in storage.devices):
++            self.boot_args.add("systemd.gpt_auto=0")
++
+         # FIPS
+         boot_device = storage.mountpoints.get("/boot")
+         if kernel_arguments.get("fips") == "1" and boot_device:
+diff --color -ruN a/pyanaconda/modules/storage/bootloader/installation.py b/pyanaconda/modules/storage/bootloader/installation.py
+--- a/pyanaconda/modules/storage/bootloader/installation.py
++++ b/pyanaconda/modules/storage/bootloader/installation.py
+@@ -267,9 +267,11 @@
+             log.debug("Don't regenerate initramfs on systemd-boot systems.")
+             return
+ 
++        root = self._storage.mountpoints.get("/")
+         recreate_initrds(
+             sysroot=self._sysroot,
+-            kernel_versions=self._versions
++            kernel_versions=self._versions,
++            encrypted=bool(root) and any(a.format.type == "luks" for a in root.ancestors)
+         )
+ 
+ 
+diff --color -ruN a/pyanaconda/modules/storage/bootloader/utils.py b/pyanaconda/modules/storage/bootloader/utils.py
+--- a/pyanaconda/modules/storage/bootloader/utils.py
++++ b/pyanaconda/modules/storage/bootloader/utils.py
+@@ -16,6 +16,7 @@
+ # Red Hat, Inc.
+ #
+ import os
++import re
+ import shutil
+ from glob import glob
+ 
+@@ -234,7 +235,51 @@
+         )
+ 
+ 
+-def recreate_initrds(sysroot, kernel_versions):
++def hooks_with_encryption(conf_text):
++    """Koema: the HOOKS line that unlocks the disk at boot, from the text of mkinitcpio.conf.
++
++    Arch's mkinitcpio is systemd-based: sd-encrypt asks for the passphrase and opens what
++    /etc/crypttab marks x-initrd.attach, keyboard and sd-vconsole before it put the keyboard
++    layout of the console in place for the prompt. Each one that is missing goes right before
++    "filesystems", in that order. (GPL-3.0-or-later)
++
++    shortcut: only the systemd-based list (no "udev" hook, the old "encrypt"), the Arch default.
++
++    :param conf_text: the text of /etc/mkinitcpio.conf
++    :return: the line, HOOKS=(...), or None when the file has no HOOKS line to change
++    """
++    lines = [line for line in conf_text.splitlines() if re.match(r"\s*HOOKS=\(.*\)", line)]
++    if not lines:
++        return None
++
++    hooks = re.match(r"\s*HOOKS=\((.*?)\)", lines[-1]).group(1).split()
++    if "systemd" not in hooks:
++        return None
++
++    for hook in ("keyboard", "sd-vconsole", "sd-encrypt"):
++        if hook not in hooks:
++            hooks.insert(hooks.index("filesystems") if "filesystems" in hooks else len(hooks), hook)
++
++    return "HOOKS=(%s)" % " ".join(hooks)
++
++
++def write_encryption_hooks(sysroot):
++    """Koema: a mkinitcpio drop-in with the hooks of an encrypted root (mkinitcpio.conf stays as it is)."""
++    try:
++        with open(sysroot + "/etc/mkinitcpio.conf") as f:
++            line = hooks_with_encryption(f.read())
++    except OSError:
++        line = None
++
++    if line is None:
++        raise BootloaderInstallationError("/etc/mkinitcpio.conf has no systemd HOOKS line to add sd-encrypt to")
++
++    os.makedirs(sysroot + "/etc/mkinitcpio.conf.d", exist_ok=True)
++    with open(sysroot + "/etc/mkinitcpio.conf.d/50-koema-encrypt.conf", "w") as f:
++        f.write("# KoemaOS: the disk is encrypted, the passphrase is asked at boot\n%s\n" % line)
++
++
++def recreate_initrds(sysroot, kernel_versions, encrypted=False):
+     """Recreate the initramfs of every preset by calling mkinitcpio.
+ 
+     This needs to be done after all configuration files have been
+@@ -242,7 +287,11 @@
+ 
+     :param sysroot: a path to the root of the installed system
+     :param kernel_versions: a list of kernel versions
++    :param encrypted: Koema: is the root on LUKS? Then the initramfs gets the hooks that open it
+     """
++    if encrypted:
++        write_encryption_hooks(sysroot)
++
+     log.info("Recreating the initramfs of %s.", ", ".join(kernel_versions))
+ 
+     rc = execWithRedirect("mkinitcpio", ["-P"], root=sysroot)

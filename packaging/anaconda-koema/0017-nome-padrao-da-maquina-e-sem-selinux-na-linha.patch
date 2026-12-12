@@ -1,0 +1,30 @@
+diff --git a/pyanaconda/modules/network/network.py b/pyanaconda/modules/network/network.py
+index d491fbe..d064f49 100644
+--- a/pyanaconda/modules/network/network.py
++++ b/pyanaconda/modules/network/network.py
+@@ -85,7 +85,8 @@ class NetworkService(KickstartService):
+         self._firewall_module = FirewallModule()
+ 
+         self.hostname_changed = Signal()
+-        self._hostname = ""
++        # shortcut: a fixed default name (also in the label of the btrfs volume); the TUI can change it
++        self._hostname = "koemaos"
+ 
+         self.current_hostname_changed = Signal()
+         self._hostname_service_proxy = self._get_hostname_proxy()
+diff --git a/pyanaconda/modules/storage/bootloader/base.py b/pyanaconda/modules/storage/bootloader/base.py
+index 9a5fc3b..89a790f 100644
+--- a/pyanaconda/modules/storage/bootloader/base.py
++++ b/pyanaconda/modules/storage/bootloader/base.py
+@@ -984,9 +984,8 @@ class BootLoader:
+         if not is_module_available(SECURITY):
+             return
+ 
+-        proxy = SECURITY.get_proxy()
+-        if proxy.SELinux == SELINUX_DISABLED:
+-            self.boot_args.add('selinux=0')
++        # Koema: the Arch kernel has no SELinux, so there is nothing to switch off (no selinux=0)
++        return
+ 
+     #
+     # configuration

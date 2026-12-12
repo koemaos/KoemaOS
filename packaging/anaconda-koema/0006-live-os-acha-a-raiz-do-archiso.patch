@@ -1,0 +1,93 @@
+diff --git a/pyanaconda/modules/payloads/payload/live_os/utils.py b/pyanaconda/modules/payloads/payload/live_os/utils.py
+index 412bb18..78d56c9 100644
+--- a/pyanaconda/modules/payloads/payload/live_os/utils.py
++++ b/pyanaconda/modules/payloads/payload/live_os/utils.py
+@@ -25,6 +25,14 @@ from pyanaconda.modules.payloads.base.utils import sort_kernel_version_list
+ log = get_module_logger(__name__)
+ 
+ 
++def _kernel_version(path):
++    """Get the version of a kernel file: vmlinuz-<version> or <version>/vmlinuz."""
++    if path.endswith("/vmlinuz"):
++        return path.split("/")[-2]
++
++    return path.split("/")[-1][8:]
++
++
+ def get_kernel_version_list(root_path):
+     """Get a list of installed kernel versions.
+ 
+@@ -35,8 +43,11 @@ def get_kernel_version_list(root_path):
+     files = glob.glob(root_path + "/boot/vmlinuz-*")
+     files.extend(glob.glob(root_path + "/boot/efi/EFI/{}/vmlinuz-*".format(efi_dir)))
+ 
++    # Koema: Arch keeps the kernel in /usr/lib/modules/<version>/vmlinuz and /boot of the image is empty
++    files.extend(glob.glob(root_path + "/usr/lib/modules/*/vmlinuz"))
++
+     kernel_version_list = [
+-        f.split("/")[-1][8:] for f in files
++        _kernel_version(f) for f in files
+         if os.path.isfile(f) and "-rescue-" not in f
+     ]
+ 
+diff --git a/pyanaconda/modules/payloads/source/live_os/initialization.py b/pyanaconda/modules/payloads/source/live_os/initialization.py
+index 188b3c7..35fcee0 100644
+--- a/pyanaconda/modules/payloads/source/live_os/initialization.py
++++ b/pyanaconda/modules/payloads/source/live_os/initialization.py
+@@ -23,7 +23,7 @@ import blivet.util
+ from blivet.size import Size
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+-from pyanaconda.core.util import execWithCapture
++from pyanaconda.core.util import execWithCapture, execWithRedirect
+ from pyanaconda.modules.common.constants.objects import DEVICE_TREE
+ from pyanaconda.modules.common.constants.services import STORAGE
+ from pyanaconda.modules.common.errors.payload import SourceSetupError
+@@ -51,6 +51,7 @@ class DetectLiveOSImageTask(Task):
+         :return: a path of a block device or None
+         """
+         block_device = \
++            self._check_archiso("/run/archiso/airootfs") or \
+             self._check_block_device("/dev/mapper/live-base") or \
+             self._check_block_device("/dev/mapper/live-osimg-min") or \
+             self._check_mount_point("/run/rootfsbase")
+@@ -61,6 +62,11 @@ class DetectLiveOSImageTask(Task):
+         log.debug("Detected the Live OS image '%s'.", block_device)
+         return block_device
+ 
++    def _check_archiso(self, root):
++        """Koema: the archiso root, a read-only squashfs mounted at /run/archiso/airootfs."""
++        log.debug("Checking the archiso root %s.", root)
++        return root if os.path.ismount(root) else None
++
+     def _check_block_device(self, block_device):
+         """Check the specified block device."""
+         log.debug("Checking the %s block device.", block_device)
+@@ -154,9 +160,27 @@ class SetUpLiveOSSourceTask(SetUpMountTask):
+ 
+         Mount the live device and copy from it instead of the overlay at /.
+         """
++        if os.path.isdir(self._image_path):
++            # Koema: the archiso root is not a device the storage module knows, bind it
++            self._bind_directory(self._image_path)
++            return
++
+         device_path = self._get_device_path()
+         self._mount_device(device_path)
+ 
++    def _bind_directory(self, path):
++        """Bind a directory (the archiso root) at the target mount point."""
++        log.debug("Binding %s at %s.", path, self._target_mount)
++
++        try:
++            os.makedirs(self._target_mount, exist_ok=True)
++            rc = execWithRedirect("mount", ["-o", "bind,ro", path, self._target_mount])
++        except OSError as e:
++            raise SourceSetupError(str(e)) from e
++
++        if rc != 0:
++            raise SourceSetupError("Failed to bind the Live OS root.")
++
+     def _get_device_path(self):
+         """Get a device path of the block device."""
+         log.debug("Resolving %s.", self._image_path)

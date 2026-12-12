@@ -1,0 +1,13 @@
+--- a/anaconda.py
++++ b/anaconda.py
+@@ -253,8 +253,8 @@
+ 
+     # Koema: the installer writes disks; outside the live image only with the explicit flag
+     if not os.path.isdir("/run/archiso") and not opts.koema_for_real:
+-        stdout_log.error("This is not the KoemaOS live image (no /run/archiso): refusing to touch "
+-                         "any disk. Use --koema-de-verdade to install for real anyway.")
++        stdout_log.error(_("This is not the KoemaOS live image (no /run/archiso): refusing to touch "
++                           "any disk. Use --koema-de-verdade to install for real anyway."))
+         util.ipmi_report(constants.IPMI_ABORTED)
+         sys.exit(1)
+ 

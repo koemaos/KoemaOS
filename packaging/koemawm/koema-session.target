@@ -1,0 +1,9 @@
+[Unit]
+Description=Koema graphical session
+Documentation=man:systemd.special(7) man:systemd-xdg-autostart-generator(8)
+# graphical-session.target refuses a manual start: this target, which koemaWM starts once it has
+# exported the environment and stops at quit, binds it (and so ends with it).
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target xdg-desktop-autostart.target
+After=graphical-session-pre.target
+Before=xdg-desktop-autostart.target

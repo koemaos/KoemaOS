@@ -1,0 +1,133 @@
+# Maintainer: Koema Project
+# The KoemaOS metapackage: the three Koema packages plus the system services the Koema needs (the
+# Arch base brings none). No source, no compile. scripts/build-package.sh koemaos builds it in an
+# Arch container and checks it with the three local packages installed beside it.
+pkgname=koemaos
+pkgver=0.1.12
+pkgrel=11
+pkgdesc='KoemaOS: the Koema desktop and the system services it needs, enabled by preset'
+arch=(any)
+url='https://github.com/koemaos/KoemaOS'
+license=(GPL-3.0-or-later)
+# Why each one is here: servicos.md (installed in /usr/share/doc/koemaos).
+# The screen reader is Orca: speech-dispatcher with espeak-ng speaks, at-spi2-core is the accessibility bus.
+# Not here on purpose: iwd, tuned-ppd, systemd-resolved (the maintainer's decision, 2026-12-05).
+# The login screen is Koema's own: koema-login, hosted by koemaWM in its login mode
+# (`koemawm --login -c koema-login`), so neither regreet nor cage (nor wlroots) is here any more.
+# The lock screen is Koema's own: koema-lock, started by koemaWM; hypridle and hyprlock are not here.
+# greetd-koema, not greetd: greetd 0.10.3 refuses an expired password (see packaging/greetd-koema).
+depends=(
+  koemawm
+  koema-shell
+  koema-painel
+  koemaos-keyring
+  koemaos-aplicativos
+  networkmanager
+  wpa_supplicant
+  power-profiles-daemon
+  bluez
+  pipewire
+  pipewire-pulse
+  wireplumber
+  upower
+  accountsservice
+  polkit
+  packagekit
+  udisks2
+  cups
+  cups-browsed
+  cups-pk-helper
+  avahi
+  nss-mdns
+  ipp-usb
+  xdg-desktop-portal-gtk
+  xdg-desktop-portal-wlr
+  greetd-koema
+  koema-login
+  koema-lock
+  koema-hw
+  sudo
+  libpwquality
+  gnome-keyring
+  libsecret
+  orca
+  speech-dispatcher
+  espeak-ng
+  at-spi2-core
+)
+# The wheel rule and the login screen are config files the administrator (and the Painel, for
+# the automatic login) may edit; pacman keeps the edit.
+backup=(etc/sudoers.d/10-koemaos-wheel etc/greetd/koemaos.toml
+        etc/security/pwquality.conf.d/koemaos.conf etc/xdg/xdg-desktop-portal-wlr/config
+        etc/xdg/gtk-3.0/settings.ini)
+# turns pam_pwquality and pam_gnome_keyring on in /etc/pam.d/system-auth (pambase's file) and off on removal
+install=koemaos.install
+source=(
+  servicos.md
+  10-koemaos-wheel.sudoers
+  80-koemaos-system.preset
+  80-koemaos-user.preset
+  60-koemaos-timedate.rules
+  60-koemaos-packagekit.rules
+  greetd-koemaos.toml
+  greetd-koemaos.conf
+  koemaos-pwquality.conf
+  koema-portals.conf
+  xdg-desktop-portal-wlr.conf
+  gtk3-settings.ini
+  os-release
+  koemaos-os-release.sh
+  koemaos-os-release.hook
+  koemaos-tmpfiles.conf
+)
+sha256sums=(
+  bad764012b4dc37d88cafb8bb895326acb5d336f6e3eac71dca0218745b6a887
+  65ae53cdc6fd4d323e8bab7796c0f743744d181897a349bccdc2e4259cf60cfc
+  11e6c6391752c6a125efdce8efab9b7cbc1eff0b75c76b8897df8f11e517b3b4
+  a8428f42588da1a64f1179c39fdcf47a4c0cbe132b27d16a6b9a1c33a21bd2f0
+  2da1c7b31484224b2d88fe919414e8dbaa2ac66835a44b096f0a18166b5d87f9
+  1412fda4ef610d946bc660e9aa92e0c1a0e552f6820a2c1382c03360d9348dd5
+  9146a5f8cd20d4bd2494546822cb753f49fd5b6dacd495edb58148e845ac689c
+  e3d2020c6e0f3ff950a9ec384362a0962ef337044614317308893dd388cc2701
+  794ba0bdb179365d26ed70b30b3e157d2728516acc2f2c336d473f7202fb4b93
+  b08e64ab3f9aae90541356ce26535acf2e0ad11cee228eaaacfb62f3adf8cfa3
+  7fbcc3d45b84886116d27d744d403f7f924b46069392e6210635fff4debb8512
+  ef27ae559017e0bf6a5c58f22d829575ecca65882d2d26dc28136f7bc63745cb
+  4186abf22f0d69774fbd31c99ac1e2439b17f2cf27259db821b228550471165f
+  ea3c930d2c55ad151c81889c2ca990dce690916e96b3d11a017964ae59b2a3d6
+  3f72e72155560e001b9a4936e294e27db167f9897644e380fdda589d9e1b7d2e
+  8ec505cf469df30a1ee4053c7c93b81820c09a211e509ea1d17be6f76b43fd2a
+)
+
+package() {
+  install -Dm644 servicos.md -t "$pkgdir/usr/share/doc/koemaos"
+  # the folder as sudo makes it (750), or pacman warns of the mismatch on install
+  install -dm750 "$pkgdir/etc/sudoers.d"
+  install -Dm440 10-koemaos-wheel.sudoers "$pkgdir/etc/sudoers.d/10-koemaos-wheel"
+  install -Dm644 80-koemaos-system.preset "$pkgdir/usr/lib/systemd/system-preset/80-koemaos.preset"
+  install -Dm644 80-koemaos-user.preset "$pkgdir/usr/lib/systemd/user-preset/80-koemaos.preset"
+  # Fuso, hora automática e hora livres para o wheel na sessão ativa e local
+  install -Dm644 60-koemaos-timedate.rules -t "$pkgdir/usr/share/polkit-1/rules.d"
+  # Quem não é do wheel atualiza o sistema só com a senha de um administrador
+  install -Dm644 60-koemaos-packagekit.rules -t "$pkgdir/usr/share/polkit-1/rules.d"
+  # The login screen, read by greetd in place of its own config.toml
+  install -Dm644 greetd-koemaos.toml "$pkgdir/etc/greetd/koemaos.toml"
+  # Weak passwords refused (8 characters at least, no dictionary word)
+  install -Dm644 koemaos-pwquality.conf "$pkgdir/etc/security/pwquality.conf.d/koemaos.conf"
+  # The GTK portal answers for every portal in the Koema session (file chooser, settings);
+  # But ScreenCast, which is the wlr portal's
+  install -Dm644 koema-portals.conf "$pkgdir/usr/share/xdg-desktop-portal/koema-portals.conf"
+  # Screen sharing goes to the wlr portal, which asks through a Koema window
+  install -Dm644 xdg-desktop-portal-wlr.conf "$pkgdir/etc/xdg/xdg-desktop-portal-wlr/config"
+  install -Dm644 greetd-koemaos.conf "$pkgdir/usr/lib/systemd/system/greetd.service.d/koemaos.conf"
+  # the print dialog of GTK 3 with CUPS only (no "Imprimir para LPR" taking the default)
+  install -Dm644 gtk3-settings.ini "$pkgdir/etc/xdg/gtk-3.0/settings.ini"
+  # The name of the system (os-release, the console login): Arch's filesystem owns those files, so
+  # the copy waits in /usr/share/koemaos and the hook puts it in place after every transaction
+  # that installs koemaos or filesystem
+  install -Dm644 os-release -t "$pkgdir/usr/share/koemaos"
+  install -Dm644 koemaos-os-release.hook -t "$pkgdir/usr/share/libalpm/hooks"
+  install -Dm755 koemaos-os-release.sh "$pkgdir/usr/share/libalpm/scripts/koemaos-os-release"
+  # the login screen's own Acessibilidade (the screen reader included), made at install
+  install -Dm644 koemaos-tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/koemaos.conf"
+}

@@ -1,0 +1,77 @@
+# Maintainer: Koema Project
+# Builds koema-hw from the KoemaDE release v0.1.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
+# the checksum once the tag exists; scripts/build-package.sh koema-hw runs it in an Arch container.
+# Its own package: it runs as root at install time and from pacman, with no session and no GTK.
+pkgname=koema-hw
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="KoemaOS hardware tool: finds the machine's devices and the drivers they need"
+arch=(x86_64)
+url='https://github.com/koemaos/KoemaOS'
+license=(GPL-3.0-or-later)
+# Runtime libraries as `ldd` shows them for the binary (nothing of koema-config's glib and
+# libxkbcommon ends up linked). The texts are the Portuguese originals; English and Spanish are
+# catalogues.
+# hwdata: the names of the devices (pci.ids, usb.ids). kmod: `modprobe --resolve-alias`, which says
+# whether the kernel has a module for a device.
+# grub: /etc/grub.d and grub-editenv (the mark of the next boot). mkinitcpio: the boot image and
+# lsinitcpio. systemd: the unit that ends a trial.
+depends=(
+  glibc
+  grub
+  hwdata
+  kmod
+  libgcc
+  mkinitcpio
+  systemd
+)
+# glib2 and libxkbcommon: koema-config asks the linker for them, though nothing of them stays
+makedepends=(cargo gettext git glib2 libxkbcommon)
+# Rust's release build has no debug info to split out: no koema-hw-debug package.
+options=(!debug)
+install=koema-hw.install
+# the "vídeo seguro" entries of the boot menu: grub-mkconfig runs every file of /etc/grub.d
+source=("koema-$pkgver.tar.gz::https://github.com/koemaos/KoemaDE/archive/refs/tags/v$pkgver.tar.gz"
+  11_koema-video-seguro
+  95-koema-hw.hook
+  koema-hw-inicio-ok.path
+  koema-hw-inicio-ok.service
+  koema-hw.tmpfiles)
+sha256sums=('2569cc179e8bf6b3d27c0fd08f9b787ae8f8a045b73ed13fa8f540abf84a8ed2'
+            '8584e12b03832754f0938966c7fa9c3d164298803733424466326ffe9a4680ce'
+            'c971b571455713e687640703808cd767b06960bb0d1b138a2ca08827af322380'
+            '7087281d120c4a10c0cf4db32d09c2fe784b83afa2f79e770221d4d8f1a80ab3'
+            'c0c3253b6020440d5745016300ccdf9331397ce1cce69776da06481159b218d1'
+            '1ef306dbbe96e98d83593a5785150aa870864b24c41b3c3ca1014583c19f289b')
+
+prepare() {
+  # the release tarball unpacks into KoemaDE-<version>; the steps below work in koema/
+  [ -d koema ] || mv "KoemaDE-$pkgver" koema
+  cd koema
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd koema
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --release --locked --frozen -p koema-hw
+  # the catalogues (English, Spanish) of every program, from po/*.po (GNU gettext, in makedepends)
+  scripts/po.sh mo target/locale
+}
+
+package() {
+  cd koema
+  install -Dm755 target/release/koema-hw -t "$pkgdir/usr/bin"
+  install -Dm755 "$srcdir/11_koema-video-seguro" -t "$pkgdir/etc/grub.d"
+  install -Dm644 "$srcdir/95-koema-hw.hook" -t "$pkgdir/usr/share/libalpm/hooks"
+  install -Dm644 "$srcdir/koema-hw-inicio-ok.path" "$srcdir/koema-hw-inicio-ok.service" -t "$pkgdir/usr/lib/systemd/system"
+  # enabled as it is installed: the unit is part of the black-screen protection, not a choice
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../koema-hw-inicio-ok.path "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/koema-hw-inicio-ok.path"
+  install -Dm644 "$srcdir/koema-hw.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/koema-hw.conf"
+  install -Dm644 target/locale/en/LC_MESSAGES/koema-hw.mo -t "$pkgdir/usr/share/locale/en/LC_MESSAGES"
+  install -Dm644 target/locale/es/LC_MESSAGES/koema-hw.mo -t "$pkgdir/usr/share/locale/es/LC_MESSAGES"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

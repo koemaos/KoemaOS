@@ -1,0 +1,183 @@
+Koema (GPL-3.0-or-later): The logic of shrinking another system's NTFS: the refusals with the reason (dirty, hibernated or fast startup, BitLocker, inconsistent, in use), the size range (Windows keeps 20 GiB free beyond ntfsresize's minimum, KoemaOS gets at least 20 GiB) and the probes (ntfsresize --info, ntfs-3g.probe --readwrite, blkid). Pure functions, tested without a disk.
+
+--- a/pyanaconda/ui/lib/shrink.py
++++ b/pyanaconda/ui/lib/shrink.py
+@@ -0,0 +1,178 @@
++# Koema: shrinking another system's NTFS to make room, and the reasons to refuse. (GPL-3.0-or-later)
++#
++# The checks run the tools that already are in the installer (ntfsresize, ntfs-3g.probe, blkid); the
++# decisions are pure functions, so they can be tested without a disk.
++import re
++import subprocess
++
++from blivet.size import Size
++
++from pyanaconda.core.i18n import _
++
++GIB = 1024 ** 3
++
++# The owner's numbers: Windows keeps this much free beyond ntfsresize's minimum and
++# KoemaOS needs at least this much for itself.
++WINDOWS_FREE_MARGIN = 20 * GIB
++KOEMA_MINIMUM = 20 * GIB
++
++# `ntfs-3g.probe --readwrite` says 14 when it refuses to mount: "Windows is hibernated, refused to
++# mount" (fast startup and hibernation look the same: hiberfil.sys starts with HIBR) or "The disk
++# contains an unclean file system ... Metadata kept in Windows cache, refused to mount" (what a
++# volume without hiberfil.sys shows after a fast startup shutdown). Seen on a real Windows 11.
++PROBE_REFUSED = 14
++
++PROBLEM_DIRTY = "dirty"
++PROBLEM_HIBERNATED = "hibernated"
++PROBLEM_UNCLEAN = "unclean"
++PROBLEM_BROKEN = "broken"
++PROBLEM_BUSY = "busy"
++PROBLEM_BITLOCKER = "bitlocker"
++PROBLEM_UNKNOWN = "unknown"
++
++
++def parse_ntfsresize_info(text):
++    """The sizes in the text of `ntfsresize --info`, in bytes: {"size", "used", "min"} (None if absent)."""
++    def number(pattern, unit=1):
++        match = re.search(pattern, text)
++        return int(match.group(1)) * unit if match else None
++
++    return {
++        "size": number(r"Current volume size:\s*(\d+) bytes"),
++        # the line says "Space in use : 24 MB (0.3%)": megabytes of 10^6 bytes
++        "used": number(r"Space in use\s*:\s*(\d+) MB", 1000 ** 2),
++        "min": number(r"You might resize at (\d+) bytes"),
++    }
++
++
++def ntfs_problem(info_rc, info_text, probe_rc, probe_text=""):
++    """Why an NTFS volume must not be shrunk, or None if it is clean. (GPL-3.0-or-later)
++
++    :param info_rc: the exit status of `ntfsresize --info` (without -f)
++    :param info_text: its output (both streams)
++    :param probe_rc: the exit status of `ntfs-3g.probe --readwrite`
++    :param probe_text: its output
++    :return: one of the PROBLEM_* words, or None
++    """
++    # first: what Windows left behind is the thing the person can fix, and ntfsresize does not look
++    if probe_rc == PROBE_REFUSED:
++        return PROBLEM_HIBERNATED if "hibernated" in probe_text.lower() else PROBLEM_UNCLEAN
++
++    if info_rc == 0:
++        return None
++
++    text = info_text.lower()
++    if "scheduled for check" in text:
++        return PROBLEM_DIRTY
++    if "inconsistent" in text or "chkdsk" in text:
++        return PROBLEM_BROKEN
++    if "opened by another" in text or "busy" in text:
++        return PROBLEM_BUSY
++    return PROBLEM_UNKNOWN
++
++
++def problem_text(problem):
++    """The reason, to show the person, why the volume is not offered."""
++    if problem == PROBLEM_HIBERNATED:
++        return _("Windows is hibernated or in fast startup, and its files are not in a state we may "
++                 "change. In Windows, turn off fast startup and hibernation (open a terminal as "
++                 "administrator and run: powercfg /h off) and shut down for real (hold Shift while "
++                 "clicking Shut down).")
++    if problem == PROBLEM_UNCLEAN:
++        return _("Windows did not close this volume properly (its state is still in Windows's memory, "
++                 "as after fast startup). In Windows, turn off fast startup and hibernation (open a "
++                 "terminal as administrator and run: powercfg /h off) and shut down for real (hold "
++                 "Shift while clicking Shut down).")
++    if problem == PROBLEM_DIRTY:
++        return _("Windows left this volume marked as dirty (it was not shut down properly or "
++                 "asked for a disk check). Start Windows, run chkdsk /f, shut it down for real "
++                 "(hold Shift while clicking Shut down) and open the installer again.")
++    if problem == PROBLEM_BROKEN:
++        return _("The file system of this volume is inconsistent. Start Windows, run chkdsk /f and "
++                 "open the installer again.")
++    if problem == PROBLEM_BUSY:
++        return _("The volume is in use by another program, so it cannot be shrunk now.")
++    if problem == PROBLEM_BITLOCKER:
++        return _("This volume is encrypted with BitLocker, and the installer cannot shrink it. "
++                 "Start Windows, turn BitLocker off for this drive (decrypt it) or shrink the "
++                 "volume in Windows, and open the installer again.")
++    return _("The installer could not read this volume's file system, so it is not offered.")
++
++
++def not_shrinkable_text(min_size, size):
++    """The reason when the volume is clean but has no room to give."""
++    return _("There is no room to take from it: the smallest it can be is %(min)s and it has %(size)s.") % {
++        "min": human(min_size), "size": human(size)}
++
++
++def human(size):
++    """Bytes as the installer writes sizes everywhere else ("12,3 GiB" in Portuguese)."""
++    return Size(size).human_readable()
++
++
++def shrink_range(size, min_size, free):
++    """How much space KoemaOS may have if this NTFS gives some. (GPL-3.0-or-later)
++
++    The disk's free space is all given to KoemaOS ("Use Free Space"), plus what the NTFS frees.
++    Windows keeps its minimum plus 20 GiB; KoemaOS gets at least 20 GiB.
++
++    :param size: the current size of the volume, in bytes
++    :param min_size: the smallest size ntfsresize allows (its minimum)
++    :param free: the free space on the disk now
++    :return: (lowest, highest, reason): the range of space for KoemaOS in whole GiB; (None, None, text)
++             when the disk cannot fit both
++    """
++    lowest = -(-max(KOEMA_MINIMUM, free) // GIB) * GIB
++    highest = (free + size - (min_size + WINDOWS_FREE_MARGIN)) // GIB * GIB
++    if highest < lowest:
++        return None, None, _("The disk cannot fit both: Windows needs at least %(win)s here (the "
++                             "%(min)s it uses, plus %(margin)s free) and KoemaOS at least %(koema)s, and "
++                             "the disk has %(have)s for the two.") % {
++            "win": human(min_size + WINDOWS_FREE_MARGIN), "min": human(min_size),
++            "margin": human(WINDOWS_FREE_MARGIN), "koema": human(KOEMA_MINIMUM),
++            "have": human(free + size)}
++    return lowest, highest, None
++
++
++def windows_new_size(size, free, koema):
++    """The size the NTFS is shrunk to so that KoemaOS gets `koema` bytes in all."""
++    return min(size, free + size - koema)
++
++
++def parse_gib(text, lowest, highest):
++    """What the person typed (whole or decimal GiB, "," or ".") as bytes, or None if out of range."""
++    try:
++        value = float(text.strip().lower().replace("gib", "").replace("g", "").replace(",", "."))
++    except ValueError:
++        return None
++    size = int(value * GIB)
++    return size if lowest <= size <= highest else None
++
++
++def _run(command):
++    """(exit status, both streams); a missing tool or a hang is told apart as status 127 or 124."""
++    try:
++        done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900,
++                              universal_newlines=True, errors="replace", check=False)
++        return done.returncode, done.stdout
++    except FileNotFoundError:
++        return 127, ""
++    except subprocess.TimeoutExpired:
++        return 124, ""
++
++
++def probe_ntfs(path):
++    """Look at an NTFS volume without changing it. (GPL-3.0-or-later)
++
++    :param path: the device file
++    :return: (problem or None, sizes as parse_ntfsresize_info)
++    """
++    info_rc, info_text = _run(["ntfsresize", "--info", path])
++    probe_rc, probe_text = _run(["ntfs-3g.probe", "--readwrite", path])
++    return ntfs_problem(info_rc, info_text, probe_rc, probe_text), parse_ntfsresize_info(info_text)
++
++
++def is_bitlocker(path):
++    """Does blkid see a BitLocker volume there?"""
++    rc, text = _run(["blkid", "-p", "-o", "value", "-s", "TYPE", path])
++    return rc == 0 and text.strip().lower() == "bitlocker"

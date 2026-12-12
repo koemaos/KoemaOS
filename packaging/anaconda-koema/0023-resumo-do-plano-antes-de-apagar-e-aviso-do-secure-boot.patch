@@ -1,0 +1,279 @@
+diff --git a/pyanaconda/ui/lib/storage.py b/pyanaconda/ui/lib/storage.py
+--- a/pyanaconda/ui/lib/storage.py
++++ b/pyanaconda/ui/lib/storage.py
+@@ -15,7 +15,9 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
++import glob
+ import locale
++import os
+ import re
+ 
+ from blivet.size import Size
+@@ -44,7 +46,11 @@
+     BootloaderConfigurationError,
+     StorageConfigurationError,
+ )
+-from pyanaconda.modules.common.structures.storage import DeviceData, DeviceFormatData
++from pyanaconda.modules.common.structures.storage import (
++    DeviceActionData,
++    DeviceData,
++    DeviceFormatData,
++)
+ from pyanaconda.modules.common.structures.validation import ValidationReport
+ from pyanaconda.modules.common.task import sync_run_task
+ 
+@@ -63,32 +69,110 @@
+     return bool(children) or format_type not in ("", None, "disklabel")
+ 
+ 
+-def find_disks_with_data(device_tree, disks):
+-    """Koema: describe the disks that have data, as "name (what is on it)".
++def describe_device(device_tree, name):
++    """Koema: one line about a device, as "name (file system, size, label, mount point)".
++
++    :param device_tree: the proxy of a device tree
++    :param name: the name of the device
++    """
++    data = DeviceData.from_structure(device_tree.GetDeviceData(name))
++    fmt = DeviceFormatData.from_structure(device_tree.GetFormatData(name))
++    what = [fmt.type or "?", Size(data.size).human_readable()]
++    if fmt.attrs.get("label"):
++        what.append('"%s"' % fmt.attrs["label"])
++    if fmt.attrs.get("mount-point"):
++        what.append(fmt.attrs["mount-point"])
++    return "%s (%s)" % (name, ", ".join(what))
++
++
++def describe_devices(device_tree, disks):
++    """Koema: what is on the disks now, as {device name: description}, in disk order.
++
++    The partitions, and a disk that has a file system (or RAID, LVM, LUKS...) on the whole disk.
+ 
+     :param device_tree: the proxy of the device tree
+     :param disks: the names of the disks
+-    :return: a list of strings
+     """
+-    found = []
++    found = {}
+ 
+     for disk in disks:
+         children = list(DeviceData.from_structure(device_tree.GetDeviceData(disk)).children)
+         format_type = DeviceFormatData.from_structure(device_tree.GetFormatData(disk)).type
+ 
+-        if not disk_has_data(children, format_type):
+-            continue
++        if disk_has_data([], format_type):
++            found[disk] = describe_device(device_tree, disk)
+ 
+-        what = []
+         for child in children:
+-            child_format = DeviceFormatData.from_structure(device_tree.GetFormatData(child)).type
+-            what.append("%s: %s" % (child, child_format or "?"))
+-
+-        found.append("%s (%s)" % (disk, ", ".join(what) or format_type))
++            name = DeviceData.from_structure(device_tree.GetDeviceData(child)).name
++            found[name] = describe_device(device_tree, name)
+ 
+     return found
+ 
+ 
++def get_plan_actions(device_tree):
++    """Koema: the actions blivet planned, as (type, object, device name), e.g. ("destroy", "device", "vda2").
++
++    :param device_tree: the proxy of the device tree of a partitioning
++    """
++    actions = map(DeviceActionData.from_structure, device_tree.GetActions())
++
++    # the volume and the subvolumes of a Btrfs are not told apart from its partition
++    return [(a.action_type, a.object_type, a.device_name) for a in actions
++            if not (a.object_type == "device" and a.object_description.startswith("btrfs "))]
++
++
++def summarize_plan(actions, before, after):
++    """Koema: the text that says what the installation will do to the disks. (GPL-3.0-or-later)
++
++    A pure function, so the text can be tested: the groups are what is erased, shrunk, created and
++    left as it is.
++
++    :param actions: the planned actions, as (type, object, device name) with the types of blivet
++                    ("create", "destroy", "resize") and the objects "device" and "format"
++    :param before: {device name: description} of what is on the disks now
++    :param after: {device name: description} of the devices the plan creates or shrinks
++    :return: the text
++    """
++    erased = [n for n in dict.fromkeys(n for t, _o, n in actions if t == "destroy") if n in before]
++    shrunk = [n for n in dict.fromkeys(n for t, _o, n in actions if t == "resize") if n in before]
++    created = list(dict.fromkeys(n for t, o, n in actions if t == "create" and o == "device"))
++
++    groups = [
++        (_("Will be erased:"), [before[n] for n in erased]),
++        (_("Will be shrunk:"), ["%s -> %s" % (before[n], after.get(n, "?")) for n in shrunk]),
++        (_("Will be created:"), [after.get(n, n) for n in created]),
++        (_("Stays as it is:"), [d for n, d in before.items() if n not in erased and n not in shrunk]),
++    ]
++
++    lines = [_("Back up your files before going on: what is erased or shrunk may not come back "
++               "if something goes wrong.")]
++    for title, items in groups:
++        lines.extend(["", title])
++        lines.extend("  " + item for item in items or [_("(nothing)")])
++
++    return "\n".join(lines)
++
++
++def secure_boot_enabled(efivars="/sys/firmware/efi/efivars"):
++    """Koema: is Secure Boot on? (GPL-3.0-or-later)
++
++    The EFI variable SecureBoot is 4 bytes of attributes and then one byte, 1 when it is on. No
++    variable (BIOS, or a firmware without Secure Boot) means off.
++
++    :param efivars: the folder of the EFI variables
++    """
++    for path in glob.glob(os.path.join(efivars, "SecureBoot-*")):
++        try:
++            with open(path, "rb") as variable:
++                data = variable.read()
++        except OSError:
++            continue
++
++        return len(data) >= 5 and data[4] == 1
++
++    return False
++
++
+ def create_partitioning(partitioning_method):
+     """Create a partitioning.
+ 
+diff --git a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -19,6 +19,7 @@
+ from collections import OrderedDict
+ 
+ from blivet.size import Size
++from dasbus.error import DBusError
+ from simpleline.render.adv_widgets import YesNoDialog
+ from simpleline.render.containers import ListColumnContainer
+ from simpleline.render.prompt import Prompt
+@@ -68,10 +69,14 @@
+     apply_partitioning,
+     create_partitioning,
+     filter_disks_by_names,
+-    find_disks_with_data,
++    describe_device,
++    describe_devices,
+     find_partitioning,
+     get_disks_summary,
++    get_plan_actions,
+     is_passphrase_required,
++    secure_boot_enabled,
++    summarize_plan,
+     reset_storage,
+     set_required_passphrase,
+ )
+@@ -94,6 +99,25 @@
+               CLEARNONE: CLEAR_PARTITIONS_NONE}
+ 
+ 
++class ConfirmDialog(YesNoDialog):
++    """Koema: a question answered by typing the whole word (sim in Portuguese), not by a letter."""
++
++    def prompt(self, args=None):
++        return Prompt(_("Type '%(yes)s' to go on or '%(no)s' to cancel") % {
++            "yes": _("yes"), "no": _("no")})
++
++    def input(self, args, key):
++        answer = key.strip().lower()
++        if answer == _("yes").lower():
++            self._response = True
++        elif answer in (_("no").lower(), "no", "nao"):
++            self._response = False
++        else:
++            return InputState.DISCARDED
++
++        return InputState.PROCESSED_AND_CLOSE
++
++
+ class StorageSpoke(NormalTUISpoke):
+     """Storage spoke where users proceed to customize storage features such
+        as disk selection, partitioning, and fs type.
+@@ -336,29 +360,61 @@
+                     self._partitioning = new_spoke.partitioning
+                     self.apply()
+ 
+-                    # Koema: never erase a disk that has data without an explicit yes.
+-                    if not self._confirm_erase():
++                    # Koema: what is on the disks now, to tell what the plan does to it
++                    before = describe_devices(self._device_tree, self._selected_disks)
++                    self.execute()
++
++                    # Koema: nothing is erased or shrunk without an explicit yes.
++                    if not self.errors and not self._confirm_plan(before):
++                        self._storage_module.ResetPartitioning()
+                         self.errors = [_("Nothing was erased. Choose the disk again to go on.")]
+                         return InputState.PROCESSED_AND_REDRAW
+ 
+-                    self.execute()
+-
+                 return InputState.PROCESSED_AND_CLOSE
+             else:
+                 return super().input(args, key)
+ 
+-    def _confirm_erase(self):
+-        """Koema: ask before the installation erases the data of the chosen disks."""
+-        if self._disk_init_module.InitializationMode == CLEAR_PARTITIONS_NONE:
+-            return True
+-
+-        found = find_disks_with_data(self._device_tree, self._selected_disks)
+-        if not found:
+-            return True
+-
+-        text = _("The following disks have data, and ALL of it will be erased by the "
+-                 "installation:\n\n  %s\n\nErase the disks and install?\n") % "\n  ".join(found)
+-        question_window = YesNoDialog(text)
++    def _confirm_plan(self, before):
++        """Koema: show what the installation does to the disks and ask before it does it.
++
++        :param before: what was on the disks before the plan, from describe_devices
++        """
++        tree = STORAGE.get_proxy(self._partitioning.GetDeviceTree())
++        actions = get_plan_actions(tree)
++
++        # the devices the plan makes or shrinks (the destroyed ones are not in the planned tree)
++        after = {}
++        for name in {name for _type, _object, name in actions}:
++            try:
++                after[name] = describe_device(tree, name)
++            except DBusError:
++                continue
++
++        # an EFI partition that stays: the installer only adds its folder to it
++        for name in before:
++            if name in after or any(t == "destroy" and n == name for t, _o, n in actions):
++                continue
++            try:
++                if DeviceFormatData.from_structure(
++                        tree.GetFormatData(name)).attrs.get("mount-point") == "/boot/efi":
++                    before[name] += " " + _("(the EFI partition is used as it is: only the "
++                                            "folder EFI/koemaos is added)")
++            except DBusError:
++                continue
++
++        text = summarize_plan(actions, before, after)
++
++        if secure_boot_enabled():
++            text += "\n\n" + _("WARNING: Secure Boot is on in the firmware (the motherboard's setup) "
++                                "of this computer. KoemaOS's boot loader is not signed yet, so while "
++                                "Secure Boot stays on the computer will not start KoemaOS. Turn it off "
++                                "before going on: restart, enter the firmware setup (usually Del, F2 "
++                                "or F10 right after turning the computer on), find \"Secure Boot\" in "
++                                "the Security or Boot tab, set it to Disabled, save, and open the "
++                                "installer again.")
++
++        text += "\n\n" + _("Go on with the installation?") + "\n"
++        question_window = ConfirmDialog(text)
+         ScreenHandler.push_screen_modal(question_window)
+         return question_window.answer
+ 

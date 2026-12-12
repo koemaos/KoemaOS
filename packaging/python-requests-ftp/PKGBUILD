@@ -1,0 +1,38 @@
+# Maintainer: Koema Project
+# For the installer (Anaconda's core/util.py imports requests_ftp unconditionally). From the AUR's
+# python-requests-ftp (same version 0.3.1, the GitHub tag tarball): the source and the checksum;
+# its setup.py build/install is replaced by build + installer (Arch's Python guideline).
+# Patched (prepare): the module imports cgi, which Python 3.13 removed, so `import requests_ftp`
+# failed on Arch's Python 3.14 (found by the clean install). The import moves into the one function
+# that uses it, the multipart upload helper.
+# shortcut: an FTP upload of a multipart/form-data body still needs cgi and fails on Python >= 3.13;
+# Anaconda only downloads, so fix it (email.message / a multipart parser) only if an upload is wanted.
+# License: setup.py has LICENSE = 'Apache 2.0' and the LICENSE file is the Apache License 2.0.
+pkgname=python-requests-ftp
+_name=requests-ftp
+pkgver=0.3.1
+pkgrel=1
+pkgdesc='FTP transport adapter for Requests'
+arch=(any)
+url='https://github.com/Lukasa/requests-ftp'
+license=(Apache-2.0)
+depends=(python python-requests)
+makedepends=(python-build python-installer python-setuptools python-wheel)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('9e63cf0f21d306931e205363fb5021f9553c8fcc0197bac07f0882a56d8e7251')
+
+prepare() {
+  cd "$_name-$pkgver"
+  sed -i '/^import cgi$/d' requests_ftp/ftp.py
+  sed -i 's/^    _, pdict = cgi.parse_header/    import cgi\n&/' requests_ftp/ftp.py
+}
+
+build() {
+  cd "$_name-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+}

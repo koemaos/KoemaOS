@@ -1,0 +1,11 @@
+# The boot menu gets the "vídeo seguro" entries and the automatic way back from /etc/grub.d: a
+# system installed before this package has to have its menu made again. Not in the image being
+# built nor in the installer's target before GRUB is there: no grub.cfg, nothing to do.
+remake_menu() {
+    if [ -f /boot/grub/grub.cfg ]; then
+        grub-mkconfig -o /boot/grub/grub.cfg || true
+    fi
+}
+
+post_install() { remake_menu; }
+post_upgrade() { remake_menu; }

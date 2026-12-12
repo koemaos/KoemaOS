@@ -1,0 +1,277 @@
+Koema (GPL-3.0-or-later): The TUI screen where the person picks the NTFS to shrink and the size KoemaOS gets, after "Use Free Space"; the shrink is planned with the Resizable ShrinkDevice and only written after the final confirmation.
+
+--- a/pyanaconda/ui/tui/shrink.py
++++ b/pyanaconda/ui/tui/shrink.py
+@@ -0,0 +1,214 @@
++# Koema: the screen where the person picks an NTFS volume to shrink, beside another system.
++# (GPL-3.0-or-later)
++from dasbus.error import DBusError
++from simpleline.render.prompt import Prompt
++from simpleline.render.screen import InputState, UIScreen
++from simpleline.render.widgets import TextWidget
++
++from pyanaconda.core.i18n import _
++from pyanaconda.modules.common.structures.storage import DeviceData, DeviceFormatData
++from pyanaconda.ui.lib.shrink import (
++    GIB,
++    KOEMA_MINIMUM,
++    PROBLEM_BITLOCKER,
++    WINDOWS_FREE_MARGIN,
++    human,
++    is_bitlocker,
++    not_shrinkable_text,
++    parse_gib,
++    probe_ntfs,
++    problem_text,
++    shrink_range,
++    windows_new_size,
++)
++
++
++class Row:
++    """A partition of the disks: what to show, and what the person may do with it."""
++    def __init__(self, device_id, name, path, fmt, label, size):
++        self.device_id = device_id
++        self.name = name
++        self.path = path
++        self.fmt = fmt
++        self.label = label
++        self.size = size
++        self.used = None
++        self.min_size = None
++        self.reason = None       # why it is not offered
++        self.offered = False
++
++    def line(self, number=None):
++        """One line of the list: the number (or a dash), name, file system, label, size, used."""
++        what = [self.fmt or "?"]
++        if self.label:
++            what.append('"%s"' % self.label)
++        what.append(human(self.size))
++        if self.used is not None:
++            what.append(_("%s used") % human(self.used))
++        return "%s %s (%s)" % ("%d)" % number if number else " -", self.name, ", ".join(what))
++
++
++class ShrinkScreen(UIScreen):
++    """Lists the partitions of the disks, takes the NTFS to shrink and how much KoemaOS gets.
++
++    Nothing is written: the choice is (device_id, new size) in `choice`, and the installer shrinks
++    in the plan (which only becomes real after the final confirmation).
++    """
++
++    def __init__(self, tree, disks):
++        """
++        :param tree: the proxy of the resizable device tree of the partitioning
++        :param disks: the names of the selected disks
++        """
++        super().__init__()
++        self.title = _("Make room for KoemaOS")
++        self._tree = tree
++        self._disks = disks
++        self._rows = None
++        self._free = 0
++        self._sizing = None        # the Row being given a size
++        self._range = None         # (lowest, highest) for the Row being given a size
++        self._message = ""
++        self.choice = None         # (Row, new size of the volume, space for KoemaOS)
++        self.cancelled = False
++
++    def _scan(self):
++        """Read the partitions and look at each NTFS: a few seconds each."""
++        print(_("Looking at the partitions, this may take a moment..."), flush=True)
++        self._rows = []
++        for disk in self._disks:
++            self._free += self._tree.GetDiskFreeSpace([disk])
++            for device_id in self._tree.GetDevicePartitions(disk):
++                data = DeviceData.from_structure(self._tree.GetDeviceData(device_id))
++                fmt = DeviceFormatData.from_structure(self._tree.GetFormatData(device_id))
++                row = Row(device_id, data.name, data.path, fmt.type, fmt.attrs.get("label"), data.size)
++                self._rows.append(row)
++                self._judge(row)
++
++    def _judge(self, row):
++        """Probe the volume and say if it is offered, and if not why."""
++        if row.fmt == "bitlocker" or (row.fmt in ("", None, "unknown") and is_bitlocker(row.path)):
++            row.fmt, row.reason = "BitLocker", problem_text(PROBLEM_BITLOCKER)
++            return
++
++        if row.fmt != "ntfs":
++            return
++
++        problem, sizes = probe_ntfs(row.path)
++        row.used = sizes["used"]
++        if problem:
++            row.reason = problem_text(problem)
++            return
++
++        try:
++            row.min_size, _max = self._tree.GetDeviceSizeLimits(row.device_id)
++            shrinkable = self._tree.IsDeviceShrinkable(row.device_id)
++        except DBusError:
++            shrinkable = False
++
++        if not shrinkable:
++            row.reason = not_shrinkable_text(row.min_size or row.size, row.size)
++            return
++
++        _lowest, _highest, why = shrink_range(row.size, row.min_size, self._free)
++        if why:
++            row.reason = why
++            return
++
++        row.offered = True
++
++    def refresh(self, args=None):
++        super().refresh(args)
++        if self._rows is None:
++            self._scan()
++
++        lines = [_("The installer can shrink a Windows (NTFS) partition to make room for KoemaOS. "
++                   "Windows keeps at least %(margin)s free beyond the least it needs, and KoemaOS "
++                   "gets at least %(koema)s. Nothing is changed on the disk until you confirm the "
++                   "plan at the end, with the option to cancel.") % {
++                     "margin": human(WINDOWS_FREE_MARGIN), "koema": human(KOEMA_MINIMUM)}, "",
++                 _("Free space on the disk now: %s") % human(self._free), "",
++                 _("Partitions:")]
++
++        number = 0
++        for row in self._rows:
++            if row.offered:
++                number += 1
++                lines.append("  " + row.line(number))
++                lines.append("      " + _("it can be shrunk to %(min)s at the least") % {
++                    "min": human(row.min_size + WINDOWS_FREE_MARGIN)})
++            else:
++                lines.append("  " + row.line())
++                if row.reason:
++                    lines.append("      " + _("NOT OFFERED: %s") % row.reason)
++
++        if self._sizing:
++            lowest, highest = self._range
++            lines += ["", _("%(name)s has %(size)s. How much space should KoemaOS get, in GiB (from "
++                            "%(low)d to %(high)d)? The space is taken from the end of %(name)s; "
++                            "what stays is for Windows.") % {
++                          "name": self._sizing.name, "size": human(self._sizing.size),
++                          "low": lowest // GIB, "high": highest // GIB}]
++        elif self.choice:
++            row, new_size, koema = self.choice
++            lines += ["", _("Chosen: shrink %(name)s from %(old)s to %(new)s; KoemaOS gets %(koema)s. "
++                            "Nothing was written yet.") % {
++                          "name": row.name, "old": human(row.size), "new": human(new_size),
++                          "koema": human(koema)}]
++
++        if self._message:
++            lines += ["", self._message]
++            self._message = ""
++
++        self.window.add_with_separator(TextWidget("\n".join(lines)))
++
++    def prompt(self, args=None):
++        if self._sizing:
++            return Prompt(_("GiB for KoemaOS, or 'b' to go back"))
++        return Prompt(_("Number of the partition to shrink, 'u' to undo the choice, 'c' to continue "
++                        "or 'b' to go back to the disks"))
++
++    def input(self, args, key):
++        key = key.strip().lower()
++        offered = [row for row in self._rows if row.offered]
++
++        if self._sizing:
++            if key == "b":
++                self._sizing = None
++                return InputState.PROCESSED_AND_REDRAW
++            lowest, highest = self._range
++            koema = parse_gib(key, lowest, highest)
++            if koema is None:
++                self._message = _("Type a number of GiB from %(low)d to %(high)d.") % {
++                    "low": lowest // GIB, "high": highest // GIB}
++                return InputState.PROCESSED_AND_REDRAW
++            row = self._sizing
++            self.choice = (row, windows_new_size(row.size, self._free, koema), koema)
++            self._sizing = None
++            return InputState.PROCESSED_AND_REDRAW
++
++        if key == "u":
++            self.choice = None
++            return InputState.PROCESSED_AND_REDRAW
++
++        if key == "b":
++            self.cancelled = True
++            return InputState.PROCESSED_AND_CLOSE
++
++        if key == "c":
++            if self.choice or self._free >= KOEMA_MINIMUM:
++                return InputState.PROCESSED_AND_CLOSE
++            self._message = _("Without shrinking anything the free space of the disk (%(free)s) is "
++                              "less than the %(koema)s KoemaOS needs. Choose a partition to shrink "
++                              "or go back and choose another disk.") % {
++                                  "free": human(self._free), "koema": human(KOEMA_MINIMUM)}
++            return InputState.PROCESSED_AND_REDRAW
++
++        if key.isdigit() and 1 <= int(key) <= len(offered):
++            row = offered[int(key) - 1]
++            lowest, highest, _why = shrink_range(row.size, row.min_size, self._free)
++            self._sizing, self._range = row, (lowest, highest)
++            return InputState.PROCESSED_AND_REDRAW
++
++        self._message = _("Type the number of one of the offered partitions, 'u', 'c' or 'b'.")
++        return InputState.PROCESSED_AND_REDRAW
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -80,6 +80,7 @@
+     reset_storage,
+     set_required_passphrase,
+ )
++from pyanaconda.ui.tui.shrink import ShrinkScreen
+ from pyanaconda.ui.tui.spokes import NormalTUISpoke
+ from pyanaconda.ui.tui.tuiobject import Dialog, PasswordDialog
+ 
+@@ -362,6 +363,12 @@
+ 
+                     # Koema: what is on the disks now, to tell what the plan does to it
+                     before = describe_devices(self._device_tree, self._selected_disks)
++
++                    # Koema: beside another system, the person may shrink an NTFS volume for room
++                    if not self._shrink_for_room():
++                        self.errors = [_("Nothing was changed. Choose the disk again to go on.")]
++                        return InputState.PROCESSED_AND_REDRAW
++
+                     self.execute()
+ 
+                     # Koema: nothing is erased or shrunk without an explicit yes.
+@@ -374,6 +381,34 @@
+             else:
+                 return super().input(args, key)
+ 
++    def _shrink_for_room(self):
++        """Koema: with "Use Free Space", offer to shrink an NTFS volume; plan the shrink.
++
++        :return: False if the person went back to choose the disks again
++        """
++        if self._disk_init_module.InitializationMode != CLEAR_PARTITIONS_NONE \
++                or self._partitioning.PartitioningMethod != PARTITIONING_METHOD_AUTOMATIC:
++            return True
++
++        tree = STORAGE.get_proxy(self._partitioning.GetDeviceTree())
++        screen = ShrinkScreen(tree, self._selected_disks)
++        ScreenHandler.push_screen_modal(screen)
++
++        if screen.cancelled:
++            return False
++
++        if screen.choice:
++            row, new_size, _koema = screen.choice
++            try:
++                tree.ShrinkDevice(row.device_id, new_size)
++            except DBusError as error:
++                log.error("Shrinking %s failed: %s", row.name, error)
++                print(_("Could not plan the shrinking of %(name)s: %(error)s") % {
++                    "name": row.name, "error": error})
++                return False
++
++        return True
++
+     def _confirm_plan(self, before):
+         """Koema: show what the installation does to the disks and ask before it does it.
+ 

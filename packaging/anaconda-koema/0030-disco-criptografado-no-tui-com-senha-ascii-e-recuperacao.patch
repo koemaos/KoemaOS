@@ -1,0 +1,275 @@
+Koema: the encrypted disk in the text interface.
+
+A checkbox "Encrypt the disk" (off) on the partition scheme step; before the plan is made the
+asks for the disk passphrase (printable ASCII only, with the why and the warning that it is asked at
+every boot) and, if wanted, a recovery passphrase that is a second LUKS key slot on every encrypted
+partition; the summary names what will be encrypted.
+
+diff -ruN a/pyanaconda/modules/common/structures/partitioning.py b/pyanaconda/modules/common/structures/partitioning.py
+--- a/pyanaconda/modules/common/structures/partitioning.py
++++ b/pyanaconda/modules/common/structures/partitioning.py
+@@ -39,6 +39,8 @@
+ 
+         self._encrypted = False
+         self._passphrase = ""
++        # Koema: a second passphrase that opens the same encrypted devices ("" is none)
++        self._recovery_passphrase = ""
+         self._cipher = ""
+         self._luks_version = ""
+ 
+@@ -312,6 +314,18 @@
+         self._backup_passphrase_enabled = enabled
+ 
+     @property
++    def recovery_passphrase(self) -> Str:
++        """Koema: a second passphrase for all encrypted devices, to open them if the first is lost.
++
++        :return: a string with the passphrase, empty for none
++        """
++        return self._recovery_passphrase
++
++    @recovery_passphrase.setter
++    def recovery_passphrase(self, value: Str):
++        self._recovery_passphrase = value
++
++    @property
+     def opal_admin_passphrase(self) -> Str:
+         """OPAL admin passphrase to be used when configuring hardware encryption
+ 
+@@ -327,8 +341,9 @@
+         """Generate a string representation."""
+         return generate_string_from_data(
+             self,
+-            skip=["passphrase", "opal_admin_passphrase"],
++            skip=["passphrase", "recovery_passphrase", "opal_admin_passphrase"],
+             add={"passphrase_set": bool(self.passphrase),
++                 "recovery_passphrase_set": bool(self.recovery_passphrase),
+                  "opal_admin_passphrase_set": bool(self.opal_admin_passphrase)}
+         )
+ 
+diff -ruN a/pyanaconda/modules/storage/partitioning/automatic/automatic_partitioning.py b/pyanaconda/modules/storage/partitioning/automatic/automatic_partitioning.py
+--- a/pyanaconda/modules/storage/partitioning/automatic/automatic_partitioning.py
++++ b/pyanaconda/modules/storage/partitioning/automatic/automatic_partitioning.py
+@@ -304,6 +304,7 @@
+ 
+         return {
+             "passphrase": request.passphrase,
++            "recovery_passphrase": request.recovery_passphrase,
+             "cipher": request.cipher,
+             "luks_version": luks_version,
+             "pbkdf_args": pbkdf_args,
+diff -ruN a/pyanaconda/modules/storage/partitioning/automatic/utils.py b/pyanaconda/modules/storage/partitioning/automatic/utils.py
+--- a/pyanaconda/modules/storage/partitioning/automatic/utils.py
++++ b/pyanaconda/modules/storage/partitioning/automatic/utils.py
+@@ -67,6 +67,17 @@
+     return LUKS2PBKDFArgs(pbkdf_type or None, max_memory_kb or 0, iterations or 0, time_ms or 0)
+ 
+ 
++def add_recovery_passphrase(device, luks_fmt_args):
++    """Koema: let a second passphrase open the LUKS format of a new partition too.
++
++    :param device: a partition scheduled with a LUKS format
++    :param luks_fmt_args: the arguments of the LUKS format, with "recovery_passphrase" or without
++    """
++    recovery = (luks_fmt_args or {}).get("recovery_passphrase")
++    if recovery and device.format.type == "luks":
++        device.format.contexts.add_passphrase(passphrase=recovery, priority=90)
++
++
+ def lookup_alias(devicetree, alias):
+     """Look up a device of the given alias in the device tree.
+ 
+@@ -255,6 +266,7 @@
+                                      fmt_args=fmt_args,
+                                      grow=True,
+                                      parents=[disk])
++        add_recovery_passphrase(part, luks_fmt_args if encrypted else None)
+         storage.create_device(part)
+         devs.append(part)
+         log.debug("Created the implicit partition %s for %s.", part.name, disk.name)
+@@ -429,6 +441,7 @@
+                                     maxsize=request.max_size,
+                                     mountpoint=request.mountpoint,
+                                     parents=use_disks)
++        add_recovery_passphrase(dev, fmt_args)
+ 
+         # schedule the device for creation
+         storage.create_device(dev)
+diff -ruN a/pyanaconda/ui/lib/storage.py b/pyanaconda/ui/lib/storage.py
+--- a/pyanaconda/ui/lib/storage.py
++++ b/pyanaconda/ui/lib/storage.py
+@@ -144,6 +144,11 @@
+         (_("Stays as it is:"), [d for n, d in before.items() if n not in erased and n not in shrunk]),
+     ]
+ 
++    # Koema: a LUKS device is made of "name (luks, size)" and holds the file systems under "luks-name"
++    encrypted = [after[n] for n in created if after.get(n, "").startswith("%s (luks," % n)]
++    if encrypted:
++        groups.insert(3, (_("Will be encrypted (the passphrase is asked at every boot):"), encrypted))
++
+     lines = [_("Back up your files before going on: what is erased or shrunk may not come back "
+                "if something goes wrong.")]
+     for title, items in groups:
+@@ -153,6 +158,17 @@
+     return "\n".join(lines)
+ 
+ 
++def passphrase_is_ascii(passphrase):
++    """Koema: is the disk passphrase made only of printable ASCII? (GPL-3.0-or-later)
++
++    It is typed at boot, before anything else is loaded, and ASCII keys give the same character
++    on any keyboard layout the console may start with.
++
++    :param passphrase: the text typed by the user
++    """
++    return all(0x20 <= ord(char) < 0x7f for char in passphrase)
++
++
+ def secure_boot_enabled(efivars="/sys/firmware/efi/efivars"):
+     """Koema: is Secure Boot on? (GPL-3.0-or-later)
+ 
+diff -ruN a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -75,6 +75,7 @@
+     get_disks_summary,
+     get_plan_actions,
+     is_passphrase_required,
++    passphrase_is_ascii,
+     secure_boot_enabled,
+     summarize_plan,
+     reset_storage,
+@@ -118,6 +119,19 @@
+         return InputState.PROCESSED_AND_CLOSE
+ 
+ 
++class DiskPassphraseDialog(PasswordDialog):
++    """Koema: the passphrase of the encrypted disk, refused when it has more than printable ASCII."""
++
++    def _validate_password(self, password, confirm):
++        if not passphrase_is_ascii(password):
++            self._report(_("This passphrase has characters that are not typed the same on every "
++                           "keyboard (accented letters, ç or other symbols). Use only "
++                           "letters without accents, digits and the common symbols, and try again."))
++            return None
++
++        return super()._validate_password(password, confirm)
++
++
+ class StorageSpoke(NormalTUISpoke):
+     """Storage spoke where users proceed to customize storage features such
+        as disk selection, partitioning, and fs type.
+@@ -360,6 +374,9 @@
+                     self._partitioning = new_spoke.partitioning
+                     self.apply()
+ 
++                    # Koema: the passphrase of an encrypted disk, before the plan is made
++                    self.run_passphrase_dialog()
++
+                     # Koema: what is on the disks now, to tell what the plan does to it
+                     before = describe_devices(self._device_tree, self._selected_disks)
+                     self.execute()
+@@ -449,24 +466,61 @@
+         print(msg, flush=True)
+ 
+     def run_passphrase_dialog(self):
+-        """Ask user for a default passphrase."""
++        """Ask the user for the passphrase of the encrypted disk, and for a recovery one if wanted.
++
++        Koema: it says first why the characters are limited and that it is asked at every boot.
++        """
+         if not is_passphrase_required(self._partitioning):
+             return
+ 
+-        dialog = PasswordDialog(
+-            title=_("Passphrase"),
+-            message=_("Please provide a default LUKS passphrase for all devices "
+-                      "you want to encrypt. You will have to type it twice."),
+-            secret_type=SecretType.PASSPHRASE,
+-            policy_name=PASSWORD_POLICY_LUKS,
+-            process_func=lambda x: x
+-        )
++        message = _("The passphrase of the disk is typed when the computer starts, before "
++                    "anything else is loaded, and it is asked at every boot. So that it types the "
++                    "same on any keyboard, use only letters without accents, digits and the "
++                    "common symbols (no ç, no accented letters). If you lose "
++                    "it, the files on the disk are lost: nothing opens the disk without it. "
++                    "You will have to type it twice.")
+ 
+         passphrase = None
+-        while passphrase is None:
+-            passphrase = dialog.run()
++        while not passphrase:
++            passphrase = DiskPassphraseDialog(
++                title=_("Passphrase"),
++                message=message,
++                secret_type=SecretType.PASSPHRASE,
++                policy_name=PASSWORD_POLICY_LUKS,
++                process_func=lambda x: x
++            ).run()
+ 
+         set_required_passphrase(self._partitioning, passphrase)
++        self._run_recovery_passphrase_dialog(passphrase)
++
++    def _run_recovery_passphrase_dialog(self, passphrase):
++        """Koema: offer a second passphrase that also opens the disk (the default is no)."""
++        question = YesNoDialog(_("A recovery passphrase also opens the disk, in case you "
++                                 "forget the first one. Write it down and keep it in a safe place: "
++                                 "if you lose both passphrases, the files on the disk are lost "
++                                 "for good.\n\nAdd a recovery passphrase?\n"))
++        ScreenHandler.push_screen_modal(question)
++
++        if not question.answer:
++            return
++
++        recovery = None
++        while not recovery or recovery == passphrase:
++            recovery = DiskPassphraseDialog(
++                title=_("Recovery passphrase"),
++                message=_("Same rules as the first passphrase, and it must be a different one. "
++                          "You will have to type it twice."),
++                secret_type=SecretType.PASSPHRASE,
++                policy_name=PASSWORD_POLICY_LUKS,
++                process_func=lambda x: x
++            ).run()
++
++            if recovery and recovery == passphrase:
++                print(_("The recovery passphrase must differ from the first one."), flush=True)
++
++        request = PartitioningRequest.from_structure(self._partitioning.Request)
++        request.recovery_passphrase = recovery
++        self._partitioning.Request = PartitioningRequest.to_structure(request)
+ 
+     def apply(self):
+         self._bootloader_module.PreferredLocation = BOOTLOADER_LOCATION_MBR
+@@ -705,11 +759,18 @@
+             box = CheckboxWidget(title=_(scheme), completed=(value == self._selected_scheme_value))
+             self._container.add(box, self._set_part_scheme_callback, value)
+ 
++        # Koema: off by default, like the Fedora installer
++        self._container.add(CheckboxWidget(title=_("Encrypt the disk"), completed=self._request.encrypted),
++                            self._toggle_encrypted_callback)
++
+         self.window.add_with_separator(self._container)
+ 
+         message = _("Select a partition scheme configuration.")
+         self.window.add_with_separator(TextWidget(message))
+ 
++    def _toggle_encrypted_callback(self, data):
++        self._request.encrypted = not self._request.encrypted
++
+     def _set_part_scheme_callback(self, data):
+         self._selected_scheme_value = data
+         self._request.partitioning_scheme = data
+@@ -727,6 +788,11 @@
+ 
+     def apply(self):
+         """ Apply our selections. """
++        # Koema: no encryption, no passphrase left from an earlier choice
++        if not self._request.encrypted:
++            self._request.passphrase = ""
++            self._request.recovery_passphrase = ""
++
+         self._partitioning.Request = \
+             PartitioningRequest.to_structure(self._request)
+ 

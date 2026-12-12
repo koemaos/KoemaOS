@@ -1,0 +1,35 @@
+diff --git a/pyanaconda/ui/tui/spokes/user.py b/pyanaconda/ui/tui/spokes/user.py
+index fe9b9d3..3cf4a49 100644
+--- a/pyanaconda/ui/tui/spokes/user.py
++++ b/pyanaconda/ui/tui/spokes/user.py
+@@ -100,7 +100,8 @@ class UserSpoke(FirstbootSpokeMixIn, NormalTUISpoke):
+         self._user_cleared = False
+ 
+         # should a user be created ?
+-        self._create_user = False
++        # Koema: yes, by default; the first user is how a person logs in to KoemaOS
++        self._create_user = True
+ 
+         self._user_list = get_user_list(self._users_module, add_default=True)
+         # if user has a name, it's an actual user that has been requested,
+@@ -109,7 +110,8 @@ class UserSpoke(FirstbootSpokeMixIn, NormalTUISpoke):
+             self._user_requested = True
+             self._create_user = True
+ 
+-        self._use_password = self.user.is_crypted or self.user.password
++        # Koema: a new user gets a password (typed twice) unless the person says otherwise
++        self._use_password = bool(self.user.is_crypted or self.user.password or not self.user.name)
+         self._groups = ""
+         self._is_admin = False
+         self.errors = []
+@@ -244,8 +246,8 @@ class UserSpoke(FirstbootSpokeMixIn, NormalTUISpoke):
+         - Password has been requested but not entered
+         """
+         return (not self._users_module.CheckAdminUserExists() or
+-                (self._use_password and not bool(self.user.password or
+-                                                 self.user.is_crypted)))
++                (self._create_user and self._use_password and
++                 not bool(self.user.password or self.user.is_crypted)))
+ 
+     @property
+     def status(self):

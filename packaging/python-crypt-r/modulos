@@ -1,0 +1,1 @@
+import crypt_r; assert crypt_r.crypt('x', '$6$salt$').startswith('$6$salt$')

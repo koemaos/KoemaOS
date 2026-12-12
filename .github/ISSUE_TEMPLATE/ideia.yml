@@ -1,0 +1,35 @@
+name: Ideia ou pedido
+description: Uma ideia, um pedido de pacote ou uma melhoria para a distribuição.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado pela ideia. **Não cole senhas, chaves nem dados pessoais.**
+
+        Ideia para as janelas, a barra, o Menu Iniciar ou o Painel de Configurações é do ambiente gráfico: abra a issue no [KoemaDE](https://github.com/koemaos/KoemaDE/issues/new/choose).
+  - type: textarea
+    id: pedido
+    attributes:
+      label: O que você gostaria
+      description: Descreva a ideia ou o pedido com suas palavras.
+    validations:
+      required: true
+  - type: textarea
+    id: motivo
+    attributes:
+      label: Para que serve
+      description: Que problema isso resolve para você? O que você faz hoje no lugar?
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Outras saídas que você pensou
+      description: Se pensou em outro jeito de resolver, conte aqui. Se for um pacote, diga o nome e o endereço do projeto.
+  - type: checkboxes
+    id: cuidado
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: Não colei senha, chave nem dado pessoal.
+          required: true

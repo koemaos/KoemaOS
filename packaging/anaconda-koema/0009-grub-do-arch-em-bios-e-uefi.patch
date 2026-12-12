@@ -1,0 +1,200 @@
+diff --git a/pyanaconda/modules/storage/bootloader/efi.py b/pyanaconda/modules/storage/bootloader/efi.py
+index 1df0e10..79d00fe 100644
+--- a/pyanaconda/modules/storage/bootloader/efi.py
++++ b/pyanaconda/modules/storage/bootloader/efi.py
+@@ -161,8 +161,8 @@ class EFIBase:
+ 
+ class EFIGRUB(EFIBase, GRUB2):
+     """EFI GRUBv2"""
+-    _packages32 = [ "grub2-efi-ia32", "shim-ia32" ]
+-    _packages_common = ["efibootmgr", "grub2-tools", "grub2-tools-extra", "grubby" ]
++    _packages32 = ["grub", "efibootmgr"]
++    _packages_common = []
+     stage2_is_valid_stage1 = False
+     stage2_bootable = False
+ 
+@@ -170,7 +170,7 @@ class EFIGRUB(EFIBase, GRUB2):
+ 
+     def __init__(self):
+         super().__init__()
+-        self._packages64 = [ "grub2-efi-x64", "shim-x64" ]
++        self._packages64 = ["grub", "efibootmgr"]
+ 
+         if self.get_fw_platform_size() == '32':
+             self._is_32bit_firmware = True
+@@ -178,8 +178,8 @@ class EFIGRUB(EFIBase, GRUB2):
+     @property
+     def _efi_binary(self):
+         if self._is_32bit_firmware:
+-            return "\\shimia32.efi"
+-        return "\\shimx64.efi"
++            return "\\grubia32.efi"
++        return "\\grubx64.efi"
+ 
+     @property
+     def packages(self):
+@@ -192,17 +192,22 @@ class EFIGRUB(EFIBase, GRUB2):
+         """ Full path to EFI configuration file. """
+         return "%s/%s" % (self.efi_config_dir, self._config_file)
+ 
+-    def write_config(self):
++    def install(self, args=None):
++        """Koema: grub-install copies GRUB to the EFI system partition and makes the NVRAM entry.
++
++        The Fedora shim, the gen_grub_cfgstub stub and the efibootmgr calls of EFIBase are not
++        used: Arch has no shim and the grub.cfg is in /boot/grub, found by the GRUB image itself.
++        """
++        target = "i386-efi" if self._is_32bit_firmware else "x86_64-efi"
+         rc = util.execWithRedirect(
+-            "gen_grub_cfgstub",
+-            [self.config_dir, self.efi_config_dir],
++            "grub-install",
++            ["--target=" + target, "--efi-directory=/boot/efi",
++             "--bootloader-id=" + conf.bootloader.efi_dir],
+             root=conf.target.system_root,
++            env_prune=['MALLOC_PERTURB_']
+         )
+-
+-        if rc != 0:
+-            raise BootLoaderError("gen_grub_cfgstub script failed")
+-
+-        super().write_config()
++        if rc:
++            raise BootLoaderError("boot loader install failed")
+ 
+ 
+ class EFISystemdBoot(EFIBase, SystemdBoot):
+diff --git a/pyanaconda/modules/storage/bootloader/grub2.py b/pyanaconda/modules/storage/bootloader/grub2.py
+index fa9b72f..d478fb5 100644
+--- a/pyanaconda/modules/storage/bootloader/grub2.py
++++ b/pyanaconda/modules/storage/bootloader/grub2.py
+@@ -99,11 +99,10 @@ class GRUB2(BootLoader):
+         - 31KiB min, 1MiB recommended
+     """
+     name = "GRUB2"
+-    # grub2 is a virtual provides that's provided by grub2-pc, grub2-ppc64le,
+-    # and all of the primary grub components that aren't grub2-efi-${EFIARCH}
+-    packages = ["grub2", "grub2-tools"]
++    # Koema: Arch has one package for the BIOS and the EFI images, and /boot/grub
++    packages = ["grub"]
+     _config_file = "grub.cfg"
+-    _config_dir = "grub2"
++    _config_dir = "grub"
+     _passwd_file = "user.cfg"
+     defaults_file = "/etc/default/grub"
+     terminal_type = "console"
+@@ -217,6 +216,7 @@ class GRUB2(BootLoader):
+     def write_device_map(self):
+         """Write out a device map containing all supported devices."""
+         map_path = os.path.normpath(conf.target.system_root + self.device_map_file)
++        os.makedirs(os.path.dirname(map_path), exist_ok=True)  # Koema: the Arch package has no /boot/grub
+         if os.access(map_path, os.R_OK):
+             os.rename(map_path, map_path + ".anacbak")
+ 
+@@ -244,7 +244,7 @@ class GRUB2(BootLoader):
+         defaults_file = "%s%s" % (conf.target.system_root, self.defaults_file)
+         defaults = open(defaults_file, "w+")
+         defaults.write("GRUB_TIMEOUT=%d\n" % self.timeout)
+-        defaults.write("GRUB_DISTRIBUTOR=\"$(sed 's, release .*$,,g' /etc/system-release)\"\n")
++        defaults.write("GRUB_DISTRIBUTOR=\"KoemaOS\"\n")
+         defaults.write("GRUB_DEFAULT=saved\n")
+         defaults.write("GRUB_DISABLE_SUBMENU=true\n")
+         if self.console and self.has_serial_console:
+@@ -261,9 +261,8 @@ class GRUB2(BootLoader):
+         defaults.write("GRUB_DISABLE_RECOVERY=\"true\"\n")
+         #defaults.write("GRUB_THEME=\"/boot/grub2/themes/system/theme.txt\"\n")
+ 
+-        if self.use_bls and os.path.exists(conf.target.system_root + "/usr/sbin/new-kernel-pkg"):
+-            log.warning("BLS support disabled due new-kernel-pkg being present")
+-            self.use_bls = False
++        # Koema: Arch's grub-mkconfig has no BLS
++        self.use_bls = False
+ 
+         hv_type_path = "/sys/hypervisor/type"
+         if self.use_bls and os.access(hv_type_path, os.F_OK):
+@@ -288,7 +287,7 @@ class GRUB2(BootLoader):
+         passwords = "%s\n%s\n" % (self.password, self.password)
+         os.write(pwrite, passwords.encode("utf-8"))
+         os.close(pwrite)
+-        buf = util.execWithCapture("grub2-mkpasswd-pbkdf2", [],
++        buf = util.execWithCapture("grub-mkpasswd-pbkdf2", [],
+                                    stdin=pread,
+                                    root=conf.target.system_root)
+         os.close(pread)
+@@ -326,37 +325,20 @@ class GRUB2(BootLoader):
+         # depending on the file system type where it is created. Therefore create
+         # it at the final destination.
+         rc = util.execWithRedirect(
+-            "grub2-editenv",
++            "grub-editenv",
+             ["-", "create"],
+             root=conf.target.system_root
+         )
+         if rc:
+             log.error("failed to create the grubenv file")
+ 
+-        # make sure the default entry is the OS we are installing
+-        if self.default is not None:
+-            machine_id_path = conf.target.system_root + "/etc/machine-id"
+-            if not os.access(machine_id_path, os.R_OK):
+-                log.error("failed to read machine-id, default entry not set")
+-                return
+-
+-            with open(machine_id_path, "r") as fd:
+-                machine_id = fd.readline().strip()
+-
+-            default_entry = "%s-%s" % (machine_id, self.default.version)
+-            rc = util.execWithRedirect(
+-                "grub2-set-default",
+-                [default_entry],
+-                root=conf.target.system_root
+-            )
+-            if rc:
+-                log.error("failed to set default menu entry to %s", get_product_name())
++        # Koema: no grub2-set-default, the entry names of BLS do not exist; the first entry is ours
+ 
+         # set menu_auto_hide grubenv variable if we should enable menu_auto_hide
+         # set boot_success so that the menu is hidden on the boot after install
+         if conf.bootloader.menu_auto_hide:
+             rc = util.execWithRedirect(
+-                "grub2-editenv",
++                "grub-editenv",
+                 ["-", "set", "menu_auto_hide=1", "boot_success=1"],
+                 root=conf.target.system_root
+             )
+@@ -365,7 +347,7 @@ class GRUB2(BootLoader):
+ 
+         # now tell grub2 to generate the main configuration file
+         rc = util.execWithRedirect(
+-            "grub2-mkconfig",
++            "grub-mkconfig",
+             ["-o", self.config_file],
+             root=conf.target.system_root
+         )
+@@ -411,13 +393,16 @@ class GRUB2(BootLoader):
+ 
+         return super().install_targets
+ 
++    # Koema: the BIOS image; the EFI classes say theirs
++    _grub_install_args = ["--target=i386-pc"]
++
+     def install(self, args=None):
+         if args is None:
+             args = []
+ 
+         # XXX will installing to multiple drives work as expected with GRUBv2?
+         for (stage1dev, stage2dev) in self.install_targets:
+-            grub_args = args + ["--no-floppy", stage1dev.path]
++            grub_args = args + [stage1dev.path]
+             if stage1dev == stage2dev:
+                 # This is hopefully a temporary hack. GRUB2 currently refuses
+                 # to install to a partition's boot block without --force.
+@@ -429,7 +414,7 @@ class GRUB2(BootLoader):
+                 else:
+                     log.info("bootloader.py: mbr will be updated for grub2")
+ 
+-            rc = util.execWithRedirect("grub2-install", grub_args,
++            rc = util.execWithRedirect("grub-install", self._grub_install_args + grub_args,
+                                        root=conf.target.system_root,
+                                        env_prune=['MALLOC_PERTURB_'])
+             if rc:

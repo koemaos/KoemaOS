@@ -1,0 +1,30 @@
+# Maintainer: Koema Project
+# For the installer (Anaconda's localization module: from xkbregistry import rxkb). From the AUR's
+# python-xkbregistry (same version 1.5, the PyPI sdist): the ffi_build.py step before the wheel
+# build, and the dependencies. Not its check() (it patches a test for a layout Arch lacks; the
+# import check of scripts/build-package.sh is the test here).
+# License: setup.cfg says MIT and LICENSE is the MIT license (Stephen Early); it is installed.
+pkgname=python-xkbregistry
+_name=xkbregistry
+pkgver=1.5
+pkgrel=1
+pkgdesc='Python bindings for libxkbregistry using cffi'
+arch=(x86_64)
+url='https://github.com/sde1000/python-xkbregistry'
+license=(MIT)
+depends=(python python-cffi libxkbcommon)
+makedepends=(python-build python-installer python-setuptools python-wheel)
+source=("https://files.pythonhosted.org/packages/source/${_name::1}/$_name/$_name-$pkgver.tar.gz")
+sha256sums=('3a116c73ea381d12d08bdc39a6204cbde86e138a2b2b614c54259f0e20e8043f')
+
+build() {
+  cd "$_name-$pkgver"
+  python $_name/ffi_build.py
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

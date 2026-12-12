@@ -1,0 +1,37 @@
+--- a/po/pt_BR.po	2026-12-08 13:10:56.721064509 -0300
++++ b/po/pt_BR.po	2026-12-08 13:11:03.400106466 -0300
+@@ -94,3 +94,12 @@
+ #: ../simpleline/render/prompt.py:46
+ msgid "to refresh"
+ msgstr "para atualizar"
++
++#. Koema: the answers of the yes/no question (the code also takes "yes", "no" and "nao")
++msgctxt "TUI|Spoke Navigation"
++msgid "yes"
++msgstr "sim"
++
++msgctxt "TUI|Spoke Navigation"
++msgid "no"
++msgstr "não"
+--- a/simpleline/render/adv_widgets.py	2026-12-08 13:10:56.721266765 -0300
++++ b/simpleline/render/adv_widgets.py	2026-12-08 13:11:03.400081477 -0300
+@@ -137,13 +137,17 @@
+         })
+ 
+     def input(self, args, key):
++        # Koema: the translated word or the English one, in any case; "nao" for "não" (a keyboard
++        # without the accent)
++        answer = (key or "").strip().lower()
++
+         # TRANSLATORS: 'yes' as positive reply
+-        if key == C_('TUI|Spoke Navigation', 'yes'):
++        if answer in (C_('TUI|Spoke Navigation', 'yes').lower(), "yes"):
+             self._response = True
+             return InputState.PROCESSED_AND_CLOSE
+ 
+         # TRANSLATORS: 'no' as negative reply
+-        if key == C_('TUI|Spoke Navigation', 'no'):
++        if answer in (C_('TUI|Spoke Navigation', 'no').lower(), "no", "nao"):
+             self._response = False
+             return InputState.PROCESSED_AND_CLOSE
+ 

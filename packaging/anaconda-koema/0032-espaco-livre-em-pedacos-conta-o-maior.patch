@@ -1,0 +1,349 @@
+Koema (GPL-3.0-or-later): The shrink screen counts the largest piece of free space (the one blivet puts the root in), not the sum of the pieces: below the 20 GiB KoemaOS needs, it refuses with the reason, or it shrinks the partition next to the free space until one piece has 20 GiB; after the plan is made, the partitions it created must still add up to 20 GiB.
+
+diff --git a/pyanaconda/ui/lib/shrink.py b/pyanaconda/ui/lib/shrink.py
+index dae6628..ae77c73 100644
+--- a/pyanaconda/ui/lib/shrink.py
++++ b/pyanaconda/ui/lib/shrink.py
+@@ -8,8 +8,10 @@ import subprocess
+ from blivet.size import Size
+ 
+ from pyanaconda.core.i18n import _
++from pyanaconda.ui.lib.mbr import EXTENDED_TYPES
+ 
+ GIB = 1024 ** 3
++MIB = 1024 ** 2
+ 
+ # The owner's numbers: Windows keeps this much free beyond ntfsresize's minimum and
+ # KoemaOS needs at least this much for itself.
+@@ -110,33 +112,109 @@ def human(size):
+     return Size(size).human_readable()
+ 
+ 
+-def shrink_range(size, min_size, free):
++def free_regions(table, disk_size):
++    """The pieces of free space of a disk, as (start, end) in bytes (end excluded). (GPL-3.0-or-later)
++
++    blivet puts a partition in ONE piece of free space (the largest, for the one that grows), so what
++    KoemaOS can use is a piece, not the sum of them. An MBR extended partition that holds logical
++    partitions is looked through (its free room counts), as the table has no more to tell.
++
++    :param table: the partition table, as mbr.parse_table returns it (sfdisk --json)
++    :param disk_size: the size of the disk in bytes (for a table that does not tell where it ends)
++    """
++    sector = table.get("sectorsize", 512)
++    parts = [(p["start"], p["start"] + p["size"], str(p.get("type", "")).lower() in EXTENDED_TYPES)
++             for p in table.get("partitions", [])]
++    has_logical = any(not ext and any(es <= s < ee for es, ee, e in parts if e) for s, _e, ext in parts)
++    used = sorted((s, e) for s, e, ext in parts if not (ext and has_logical))
++
++    cursor = table.get("firstlba", 2048)
++    end = table["lastlba"] + 1 if "lastlba" in table else disk_size // sector
++    found = []
++    for start, stop in used + [(end, end)]:
++        # 1 MiB or less is only the alignment gap (or an EBR), never room for a partition
++        if (start - cursor) * sector > MIB:
++            found.append((cursor * sector, start * sector))
++        cursor = max(cursor, stop)
++
++    return found
++
++
++def free_around(regions, end):
++    """The free piece that begins where a partition ends. (GPL-3.0-or-later)
++
++    :param regions: the (start, end) pieces of free space of the disk
++    :param end: where the partition ends, in bytes (excluded)
++    :return: (its length or 0, its index in `regions` or None)
++    """
++    for number, (rs, re_) in enumerate(regions):
++        if 0 <= rs - end < MIB:
++            return re_ - rs, number
++
++    return 0, None
++
++
++def shrink_range(size, min_size, adjacent, other=0):
+     """How much space KoemaOS may have if this NTFS gives some. (GPL-3.0-or-later)
+ 
+-    The disk's free space is all given to KoemaOS ("Use Free Space"), plus what the NTFS frees.
+-    Windows keeps its minimum plus 20 GiB; KoemaOS gets at least 20 GiB.
++    The piece of free space next to the volume is all given to KoemaOS ("Use Free Space"), plus what
++    the NTFS frees: it grows that piece. Windows keeps its minimum plus 20 GiB; KoemaOS gets at least
++    20 GiB in one piece, and blivet gives the root to the largest piece, so a larger piece elsewhere
++    must not be left out.
+ 
+     :param size: the current size of the volume, in bytes
+     :param min_size: the smallest size ntfsresize allows (its minimum)
+-    :param free: the free space on the disk now
++    :param adjacent: the free space that begins where the volume ends
++    :param other: the largest other piece of free space of the disks
+     :return: (lowest, highest, reason): the range of space for KoemaOS in whole GiB; (None, None, text)
+              when the disk cannot fit both
+     """
+-    lowest = -(-max(KOEMA_MINIMUM, free) // GIB) * GIB
+-    highest = (free + size - (min_size + WINDOWS_FREE_MARGIN)) // GIB * GIB
+-    if highest < lowest:
+-        return None, None, _("The disk cannot fit both: Windows needs at least %(win)s here (the "
+-                             "%(min)s it uses, plus %(margin)s free) and KoemaOS at least %(koema)s, and "
+-                             "the disk has %(have)s for the two.") % {
+-            "win": human(min_size + WINDOWS_FREE_MARGIN), "min": human(min_size),
+-            "margin": human(WINDOWS_FREE_MARGIN), "koema": human(KOEMA_MINIMUM),
+-            "have": human(free + size)}
+-    return lowest, highest, None
+-
+-
+-def windows_new_size(size, free, koema):
+-    """The size the NTFS is shrunk to so that KoemaOS gets `koema` bytes in all."""
+-    return min(size, free + size - koema)
++    lowest = -(-max(KOEMA_MINIMUM, adjacent, other) // GIB) * GIB
++    highest = (adjacent + size - (min_size + WINDOWS_FREE_MARGIN)) // GIB * GIB
++    if highest >= lowest:
++        return lowest, highest, None
++
++    if other >= KOEMA_MINIMUM:
++        return None, None, _("The disks already have a piece of free space of %(other)s, enough for "
++                             "KoemaOS: shrinking this partition would not give more.") % {
++                                 "other": human(other)}
++
++    if other > 0:
++        return None, None, _("The free space of the disks is in separate pieces, and KoemaOS needs "
++                             "one piece of at least %(koema)s. Shrinking this partition gives it at "
++                             "most %(best)s next to it (the other pieces have %(other)s at most).") % {
++                                 "koema": human(KOEMA_MINIMUM), "other": human(other),
++                                 "best": human(max(0, highest))}
++
++    return None, None, _("The disk cannot fit both: Windows needs at least %(win)s here (the "
++                         "%(min)s it uses, plus %(margin)s free) and KoemaOS at least %(koema)s, and "
++                         "the disk has %(have)s for the two.") % {
++        "win": human(min_size + WINDOWS_FREE_MARGIN), "min": human(min_size),
++        "margin": human(WINDOWS_FREE_MARGIN), "koema": human(KOEMA_MINIMUM),
++        "have": human(adjacent + size)}
++
++
++def room_problem(sizes):
++    """Why the plan leaves KoemaOS too little, or None. (GPL-3.0-or-later)
++
++    The last word on what blivet really made: the partitions it created add up to less than the
++    minimum (the free space was in pieces and the root landed in a small one).
++
++    :param sizes: the sizes in bytes of the partitions the plan creates
++    """
++    if sum(sizes) >= KOEMA_MINIMUM - 64 * MIB:
++        return None
++
++    return _("The plan would leave KoemaOS only %(got)s (it needs at least %(koema)s): the free space "
++             "of the disk is in pieces too small. Nothing was changed. Free more space in one place "
++             "(shrink the partition next to the free space, or remove a partition you do not use, in "
++             "Windows) and open the installer again.") % {
++                 "got": human(sum(sizes)), "koema": human(KOEMA_MINIMUM)}
++
++
++def windows_new_size(size, adjacent, koema):
++    """The size the NTFS is shrunk to so that the free piece next to it holds `koema` bytes."""
++    return min(size, adjacent + size - koema)
+ 
+ 
+ def parse_gib(text, lowest, highest):
+diff --git a/pyanaconda/ui/tui/shrink.py b/pyanaconda/ui/tui/shrink.py
+index e397871..1d2d517 100644
+--- a/pyanaconda/ui/tui/shrink.py
++++ b/pyanaconda/ui/tui/shrink.py
+@@ -12,6 +12,8 @@ from pyanaconda.ui.lib.shrink import (
+     KOEMA_MINIMUM,
+     PROBLEM_BITLOCKER,
+     WINDOWS_FREE_MARGIN,
++    free_around,
++    free_regions,
+     human,
+     is_bitlocker,
+     not_shrinkable_text,
+@@ -21,6 +23,7 @@ from pyanaconda.ui.lib.shrink import (
+     shrink_range,
+     windows_new_size,
+ )
++from pyanaconda.ui.lib.mbr import read_table
+ 
+ 
+ class Row:
+@@ -36,6 +39,8 @@ class Row:
+         self.min_size = None
+         self.reason = None       # why it is not offered
+         self.offered = False
++        self.adjacent = 0        # the free space that begins where the partition ends
++        self.other = 0           # the largest other piece of free space of the disks
+ 
+     def line(self, number=None):
+         """One line of the list: the number (or a dash), name, file system, label, size, used."""
+@@ -66,6 +71,7 @@ class ShrinkScreen(UIScreen):
+         self._disks = disks
+         self._rows = None
+         self._free = 0
++        self._largest = 0          # the largest piece of free space: what KoemaOS can really use
+         self._sizing = None        # the Row being given a size
+         self._range = None         # (lowest, highest) for the Row being given a size
+         self._message = ""
+@@ -76,14 +82,41 @@ class ShrinkScreen(UIScreen):
+         """Read the partitions and look at each NTFS: a few seconds each."""
+         print(_("Looking at the partitions, this may take a moment..."), flush=True)
+         self._rows = []
++        self._free = 0
++        pieces = []        # (disk, index, start, end) of every piece of free space
++        spans = {}         # row -> (disk, index of the piece that begins where the partition ends)
+         for disk in self._disks:
+-            self._free += self._tree.GetDiskFreeSpace([disk])
++            free = self._tree.GetDiskFreeSpace([disk])
++            self._free += free
++            table, regions = self._table(disk)
++            # no readable table: the disk's free space as one piece, nowhere beside a partition
++            regions = regions if regions is not None else ([(0, free)] if free else [])
++            pieces += [(disk, i) + r for i, r in enumerate(regions)]
++            ends = {p["node"]: (p["start"] + p["size"]) * table.get("sectorsize", 512)
++                    for p in (table or {}).get("partitions", [])}
+             for device_id in self._tree.GetDevicePartitions(disk):
+                 data = DeviceData.from_structure(self._tree.GetDeviceData(device_id))
+                 fmt = DeviceFormatData.from_structure(self._tree.GetFormatData(device_id))
+                 row = Row(device_id, data.name, data.path, fmt.type, fmt.attrs.get("label"), data.size)
+                 self._rows.append(row)
+-                self._judge(row)
++                if data.path in ends:
++                    row.adjacent, index = free_around(regions, ends[data.path])
++                    spans[row] = (disk, index)
++
++        self._largest = max((e - s for _d, _i, s, e in pieces), default=0)
++        for row in self._rows:
++            mine = spans.get(row)
++            row.other = max((e - s for d, i, s, e in pieces if (d, i) != mine), default=0)
++            self._judge(row)
++
++    def _table(self, disk):
++        """The partition table of a disk and its pieces of free space; (None, None) if unreadable."""
++        try:
++            data = DeviceData.from_structure(self._tree.GetDeviceData(disk))
++            table = read_table(data.path)
++            return (table, free_regions(table, data.size)) if table else (None, None)
++        except (DBusError, KeyError):
++            return None, None
+ 
+     def _judge(self, row):
+         """Probe the volume and say if it is offered, and if not why."""
+@@ -110,7 +143,7 @@ class ShrinkScreen(UIScreen):
+             row.reason = not_shrinkable_text(row.min_size or row.size, row.size)
+             return
+ 
+-        _lowest, _highest, why = shrink_range(row.size, row.min_size, self._free)
++        _lowest, _highest, why = shrink_range(row.size, row.min_size, row.adjacent, row.other)
+         if why:
+             row.reason = why
+             return
+@@ -127,8 +160,11 @@ class ShrinkScreen(UIScreen):
+                    "gets at least %(koema)s. Nothing is changed on the disk until you confirm the "
+                    "plan at the end, with the option to cancel.") % {
+                      "margin": human(WINDOWS_FREE_MARGIN), "koema": human(KOEMA_MINIMUM)}, "",
+-                 _("Free space on the disk now: %s") % human(self._free), "",
+-                 _("Partitions:")]
++                 _("Free space on the disk now: %s") % human(self._free)]
++        if self._largest != self._free:
++            lines.append(_("KoemaOS needs one piece of free space; the largest piece now is %s.")
++                         % human(self._largest))
++        lines += ["", _("Partitions:")]
+ 
+         number = 0
+         for row in self._rows:
+@@ -183,7 +219,7 @@ class ShrinkScreen(UIScreen):
+                     "low": lowest // GIB, "high": highest // GIB}
+                 return InputState.PROCESSED_AND_REDRAW
+             row = self._sizing
+-            self.choice = (row, windows_new_size(row.size, self._free, koema), koema)
++            self.choice = (row, windows_new_size(row.size, row.adjacent, koema), koema)
+             self._sizing = None
+             return InputState.PROCESSED_AND_REDRAW
+ 
+@@ -196,17 +232,17 @@ class ShrinkScreen(UIScreen):
+             return InputState.PROCESSED_AND_CLOSE
+ 
+         if key == "c":
+-            if self.choice or self._free >= KOEMA_MINIMUM:
++            if self.choice or self._largest >= KOEMA_MINIMUM:
+                 return InputState.PROCESSED_AND_CLOSE
+-            self._message = _("Without shrinking anything the free space of the disk (%(free)s) is "
+-                              "less than the %(koema)s KoemaOS needs. Choose a partition to shrink "
+-                              "or go back and choose another disk.") % {
+-                                  "free": human(self._free), "koema": human(KOEMA_MINIMUM)}
++            self._message = _("Without shrinking anything the largest piece of free space of the disk "
++                              "(%(free)s) is less than the %(koema)s KoemaOS needs. Choose a "
++                              "partition to shrink or go back and choose another disk.") % {
++                                  "free": human(self._largest), "koema": human(KOEMA_MINIMUM)}
+             return InputState.PROCESSED_AND_REDRAW
+ 
+         if key.isdigit() and 1 <= int(key) <= len(offered):
+             row = offered[int(key) - 1]
+-            lowest, highest, _why = shrink_range(row.size, row.min_size, self._free)
++            lowest, highest, _why = shrink_range(row.size, row.min_size, row.adjacent, row.other)
+             self._sizing, self._range = row, (lowest, highest)
+             return InputState.PROCESSED_AND_REDRAW
+ 
+diff --git a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+index 4301093..337913a 100644
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -84,6 +84,7 @@ from pyanaconda.ui.lib.storage import (
+ )
+ from pyanaconda.ui.lib.esp import collect_disks, find_other_esp, other_esp_text
+ from pyanaconda.ui.lib.mbr import read_table, slots_problem, windows_boot_note
++from pyanaconda.ui.lib.shrink import room_problem
+ from pyanaconda.ui.tui.shrink import ShrinkScreen
+ from pyanaconda.ui.tui.spokes import NormalTUISpoke
+ from pyanaconda.ui.tui.tuiobject import Dialog, PasswordDialog
+@@ -176,6 +177,7 @@ class StorageSpoke(NormalTUISpoke):
+ 
+         # Koema: (disk, partition) of the EFI partition of another disk that the plan uses
+         self._other_esp = None
++        self._shrink_asked = False
+ 
+         # Is the partitioning already configured?
+         self._is_preconfigured = bool(self._storage_module.CreatedPartitioning)
+@@ -404,6 +406,13 @@ class StorageSpoke(NormalTUISpoke):
+ 
+                     self.execute()
+ 
++                    # Koema: what blivet really made must still be the 20 GiB the person was told
++                    problem = None if self.errors else self._room_problem()
++                    if problem:
++                        self._storage_module.ResetPartitioning()
++                        self.errors = [problem]
++                        return InputState.PROCESSED_AND_REDRAW
++
+                     # Koema: nothing is erased or shrunk without an explicit yes.
+                     if not self.errors and not self._confirm_plan(before):
+                         self._storage_module.ResetPartitioning()
+@@ -430,15 +439,30 @@ class StorageSpoke(NormalTUISpoke):
+ 
+         return None
+ 
++    def _room_problem(self):
++        """Koema: why the planned partitions leave KoemaOS too little room, or None.
++
++        Only after the shrink screen (the mode "Use Free Space"), which promised the room.
++        """
++        if not self._shrink_asked:
++            return None
++
++        tree = STORAGE.get_proxy(self._partitioning.GetDeviceTree())
++        created = {n for t, o, n in get_plan_actions(tree) if t == "create" and o == "device"}
++        datas = [DeviceData.from_structure(tree.GetDeviceData(n)) for n in created]
++        return room_problem([d.size for d in datas if d.type == "partition"])
++
+     def _shrink_for_room(self):
+         """Koema: with "Use Free Space", offer to shrink an NTFS volume; plan the shrink.
+ 
+         :return: False if the person went back to choose the disks again
+         """
++        self._shrink_asked = False
+         if self._disk_init_module.InitializationMode != CLEAR_PARTITIONS_NONE \
+                 or self._partitioning.PartitioningMethod != PARTITIONING_METHOD_AUTOMATIC:
+             return True
+ 
++        self._shrink_asked = True
+         tree = STORAGE.get_proxy(self._partitioning.GetDeviceTree())
+         screen = ShrinkScreen(tree, self._selected_disks)
+         ScreenHandler.push_screen_modal(screen)

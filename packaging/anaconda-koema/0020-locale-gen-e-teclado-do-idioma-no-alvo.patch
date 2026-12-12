@@ -1,0 +1,114 @@
+--- a/pyanaconda/modules/localization/localization.py
++++ b/pyanaconda/modules/localization/localization.py
+@@ -333,6 +333,10 @@
+ 
+         :returns: list of installation tasks
+         """
++        # Koema: no keyboard chosen: the one the language suggests (br for pt_BR)
++        if not self.x_layouts and not self.vc_keymap:
++            self.set_x_keyboard_defaults()
++
+         return [
+             LanguageInstallationTask(
+                 sysroot=conf.target.system_root,
+--- a/pyanaconda/modules/localization/installation.py
++++ b/pyanaconda/modules/localization/installation.py
+@@ -16,12 +16,13 @@
+ # Red Hat, Inc.
+ #
+ import os
++import re
+ import shutil
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+ from pyanaconda.core.constants import DEFAULT_VC_FONT
+ from pyanaconda.core.path import join_paths
+-from pyanaconda.core.util import execWithCapture
++from pyanaconda.core.util import execWithCapture, execWithRedirect
+ from pyanaconda.keyboard import DEFAULT_LAYOUT_SWITCH_OPTIONS
+ from pyanaconda.localization import find_best_locale_match, get_locale_console_fonts
+ from pyanaconda.modules.common.errors.installation import (
+@@ -60,9 +61,30 @@
+ 
+     def run(self):
+         """Run the installation task."""
++        self._generate_locales()
+         lang = self._get_supported_language()
+         self._write_language_configuration(lang)
+ 
++    def _generate_locales(self):
++        """Koema: Arch generates locales with locale-gen from /etc/locale.gen, not at install time.
++
++        The target gets en_US.UTF-8, pt_BR.UTF-8 and es_MX.UTF-8 (the three languages of the Painel's Idioma page, and the installer and the tools need en_US) and the chosen one.
++        """
++        wanted = ["en_US.UTF-8 UTF-8", "pt_BR.UTF-8 UTF-8", "es_MX.UTF-8 UTF-8"]
++        match = re.match(r"^([a-z]{2,3}_[A-Z]{2})(\.[Uu][Tt][Ff]-?8)?$", self._lang or "")
++        if match and match.group(1) not in ("en_US", "pt_BR", "es_MX"):
++            wanted.append(match.group(1) + ".UTF-8 UTF-8")
++
++        try:
++            with open(join_paths(self._sysroot, "/etc/locale.gen"), "w") as fobj:
++                fobj.write("".join(w + "\n" for w in wanted))
++        except OSError as e:
++            log.warning("Cannot write /etc/locale.gen: %s", e.strerror)
++            return
++
++        if execWithRedirect("locale-gen", [], root=self._sysroot) != 0:
++            log.warning("locale-gen failed in the installed system.")
++
+     def _get_supported_language(self):
+         """Return a supported locale.
+ 
+@@ -168,6 +190,8 @@
+                 vc_keymap,
+                 self._sysroot
+             )
++        if x_layouts:
++            write_environment_layouts(x_layouts, switch_options, self._sysroot)
+ 
+ 
+ def write_x_configuration(localed_wrapper, x_layouts, switch_options, x_conf_dir_path, root):
+@@ -228,6 +252,43 @@
+         raise KeyboardInstallationError("\n".join(errors))
+ 
+ 
++def write_environment_layouts(x_layouts, switch_options, root):
++    """Koema: koemaWM, cage and regreet take the layouts from XKB_DEFAULT_*, not from localed.
++
++    pam_env reads /etc/environment for the greeter and for every session.
++
++    :param x_layouts: list of "layout" or "layout (variant)"
++    :param switch_options: list of XKB options
++    :param root: root path of the configured system
++    """
++    layouts, variants = [], []
++    for spec in x_layouts:
++        found = re.match(r"^\s*(\S+?)\s*(?:\((.*)\))?\s*$", spec)
++        layouts.append(found.group(1) if found else spec)
++        variants.append(found.group(2) or "" if found else "")
++
++    new = ["XKB_DEFAULT_LAYOUT=" + ",".join(layouts)]
++    if any(variants):
++        new.append("XKB_DEFAULT_VARIANT=" + ",".join(variants))
++    if switch_options:
++        new.append("XKB_DEFAULT_OPTIONS=" + ",".join(switch_options))
++
++    fpath = os.path.normpath(root + "/etc/environment")
++    try:
++        try:
++            with open(fpath) as fobj:
++                old = [line for line in fobj.read().splitlines()
++                       if not line.startswith("XKB_DEFAULT_")]
++        except FileNotFoundError:
++            old = []
++
++        with open(fpath, "w") as fobj:
++            fobj.write("\n".join(old + new) + "\n")
++    except OSError as e:
++        msg = "Cannot write the keyboard layouts to /etc/environment: {}".format(e.strerror)
++        raise KeyboardInstallationError(msg) from e
++
++
+ def write_vc_configuration(vc_keymap, root):
+     """Write virtual console keyboard mapping configuration.
+ 

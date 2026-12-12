@@ -1,0 +1,70 @@
+# Maintainer: Koema Project
+# For the installer (Anaconda 45.30 needs blivet >= 3.14.1; 87 of its files import it). From the
+# AUR's python-blivet (same version 3.14.2, same GitHub tag tarball; its sha512 is not reused, the
+# sha256 below was computed here): the source, and depends = libblockdev, lsof, parted, util-linux,
+# pyparted, pyudev, gobject. Dropped from the AUR's list: libselinux (the AUR one; blivet imports
+# selinux in try/except ImportError, util.py and flags.py), python-six (blivet 3.14 no longer
+# imports it), multipath-tools (only for the mpath plugin). Added: python-dasbus and
+# python-packaging (pyproject.toml dependencies), libbytesize and util-linux-libs (python modules
+# bytesize and libmount). The AUR builds with setup.py; here build + installer.
+# python-libblockdev (extra, 3.6.0) is the package with the gi override that adds
+# BlockDev.plugin_specs_from_names, which blivet calls on import (libblockdev alone is the C
+# library and the typelib: `import blivet` died with an AttributeError). No newer libblockdev than
+# Arch's is needed.
+# License: files differ. 73 of 125 .py files say GPL v2 or later in their header, 28 say LGPL
+# v2.1 or later, COPYING is the GPL v2, COPYING.LESSER the LGPL v2.1; Fedora's spec says
+# LGPL-2.1-or-later, the AUR LGPL2.1. Both are listed, as the code is.
+pkgname=python-blivet
+_name=blivet
+pkgver=3.14.2
+pkgrel=1
+pkgdesc='A python module for the management of the system storage configuration'
+arch=(any)
+url='https://github.com/storaged-project/blivet'
+license=(GPL-2.0-or-later LGPL-2.1-or-later)
+depends=(
+  glib2
+  libblockdev
+  libbytesize
+  lsof
+  parted
+  python
+  python-dasbus
+  python-gobject
+  python-libblockdev
+  python-packaging
+  python-pyparted
+  python-pyudev
+  util-linux
+  util-linux-libs
+)
+makedepends=(python-build python-installer python-setuptools python-wheel)
+# namcap: lsof, parted, util-linux are programs blivet runs (no import shows it); selinux and lsm
+# are imported inside try/except ImportError; dbus only by the blivet.dbus service.
+optdepends=(
+  'python-dbus: the blivet.dbus service'
+  'libblockdev-crypto: LUKS'
+  'libblockdev-lvm: LVM'
+  'libblockdev-btrfs: btrfs'
+  'libblockdev-mdraid: software RAID'
+  'libblockdev-swap: swap'
+  'libblockdev-loop: loop devices'
+  'libblockdev-part: partitions'
+  'libblockdev-fs: file systems'
+  'libblockdev-nvme: NVMe'
+  'libblockdev-mpath: multipath'
+  'libblockdev-dm: device mapper'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/$_name-$pkgver.tar.gz")
+sha256sums=('522d2958556da62ff18e2f2aa3b0bc714817fc8578e40a7765b6795900343bec')
+
+build() {
+  cd "$_name-$_name-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name-$_name-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 COPYING COPYING.LESSER -t "$pkgdir/usr/share/licenses/$pkgname/"
+}
