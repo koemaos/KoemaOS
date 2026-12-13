@@ -91,7 +91,21 @@ docker run --rm --privileged -e SERIAL="$serial" \
         else
             rm -rf /profile/airootfs/etc/systemd/system/serial-getty@ttyS0.service.d
         fi
-        trap "rm -rf /cache/work/* ; chown -R $UID_GID /cache/out" EXIT
+        # Under the work dir mkarchiso mounts the /dev and the firmware variables of the MACHINE (in a
+        # privileged container a devtmpfs and an efivarfs are the host ones). A delete that walks
+        # into them empties the host /dev and erases its boot entries: it happened, when a build
+        # was stopped half way. So nothing is deleted while something is still mounted under the
+        # work dir, and the delete never crosses to another file system. What a stopped build
+        # leaves, the next one deletes here, in a new container, where none of it is mounted.
+        empty_work() {
+            if grep -q " /cache/work/" /proc/self/mountinfo; then
+                echo "build-iso: something is still mounted under the work dir, nothing deleted" >&2
+            else
+                rm -rf --one-file-system /cache/work/*
+            fi
+        }
+        empty_work
+        trap "empty_work; chown -R $UID_GID /cache/out" EXIT
         nice -n 10 mkarchiso -v -w /cache/work -o /cache/out /profile'
 
 echo "built in $(( $(date +%s) - start )) s:"
