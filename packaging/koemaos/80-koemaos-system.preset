@@ -24,3 +24,7 @@ disable systemd-networkd-wait-online.service
 enable cups.socket
 enable avahi-daemon.service
 enable cups-browsed.service
+# The cut before the memory is gone: earlyoom ends the largest process (its command line is in
+# earlyoom.service.d/10-koemaos.conf). systemd-oomd stays off, as Arch leaves it: it kills a whole
+# cgroup, and the programs of the session all live in one.
+enable earlyoom.service

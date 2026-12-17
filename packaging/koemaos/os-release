@@ -4,6 +4,7 @@ ID=koemaos
 ID_LIKE=arch
 BUILD_ID=rolling
 ANSI_COLOR="1;35"
+LOGO=start-here-koema
 HOME_URL="https://koemaos.com.br"
 DOCUMENTATION_URL="https://github.com/koemaos/KoemaOS"
 SUPPORT_URL="https://github.com/koemaos/KoemaOS"

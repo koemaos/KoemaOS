@@ -1,0 +1,117 @@
+# KoemaOS boot animation (GPL-3.0-or-later; the art is the project's). The Bia on #0B1E36 and, below her, the
+# ring of 60 frames (48 px, and 96 px for tall screens). Made for a 1080-line screen and scaled by the height.
+# While a passphrase is asked (the encrypted disk) the ring gives way to a box with the text in Portuguese.
+# A mistyped passphrase is told apart from the first ask by its own bookkeeping: systemd asks again with the
+# same words (in English), so an ask with nothing typed yet, after one for the same words that was answered,
+# is a second try (erasing what was typed does not count). Another disk has other words.
+
+Window.SetBackgroundTopColor(0.043, 0.118, 0.212);
+Window.SetBackgroundBottomColor(0.043, 0.118, 0.212);
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+s = H / 1080;
+if (s < 0.5) s = 0.5;
+
+bia_img = Image("logo-2x.png");
+bia_img = bia_img.Scale(Math.Int(200 * s), Math.Int(200 * s));
+bia = Sprite(bia_img);
+bia.SetX(W / 2 - bia_img.GetWidth() / 2);
+bia.SetY(H * 0.444 - bia_img.GetHeight() / 2);
+
+# the ring: 1x frames up to 1620 lines, 2x above that; scaled to 48 px times the height over 1080
+suffix = "";
+base = 1;
+if (s >= 1.5) {
+    suffix = "-2x";
+    base = 2;
+}
+f = s / base;
+ring_n = 60;
+for (i = 0; i < ring_n; i++) {
+    num = i + 1;
+    if (num < 10) name = "throbber" + suffix + "-000" + num + ".png";
+    else name = "throbber" + suffix + "-00" + num + ".png";
+    ring_img[i] = Image(name);
+    if (f < 0.95 || f > 1.05)
+        ring_img[i] = ring_img[i].Scale(Math.Int(ring_img[i].GetWidth() * f), Math.Int(ring_img[i].GetHeight() * f));
+}
+ring = Sprite(ring_img[0]);
+ring.SetX(W / 2 - ring_img[0].GetWidth() / 2);
+ring.SetY(H * 0.636 - ring_img[0].GetHeight() / 2);
+
+counter = 0;
+fun refresh() {
+    counter++;
+    ring.SetImage(ring_img[Math.Int(counter / 1.7) % ring_n]);
+}
+Plymouth.SetRefreshFunction(refresh);
+
+# ---- the passphrase of the disk
+box_img = Image("caixa.png");
+box_img = box_img.Scale(Math.Int(380 * s), Math.Int(48 * s));
+box = Sprite(box_img);
+box.SetX(W / 2 - box_img.GetWidth() / 2);
+box.SetY(H * 0.69);
+box.SetOpacity(0);
+dot_img = Image("ponto.png");
+dot_img = dot_img.Scale(Math.Int(14 * s), Math.Int(14 * s));
+for (i = 0; i < 24; i++) {
+    dot[i] = Sprite(dot_img);
+    dot[i].SetOpacity(0);
+}
+label = Sprite();
+label.SetOpacity(0);
+typed_prompt = "";
+retry = 0;
+
+fun show_label(text, r, g, b) {
+    img = Image.Text(text, r, g, b, 1, "Inter " + Math.Int(18 * s));
+    label.SetImage(img);
+    label.SetX(W / 2 - img.GetWidth() / 2);
+    label.SetY(H * 0.69 - img.GetHeight() - 14 * s);
+    label.SetOpacity(1);
+}
+
+fun lowered_has(text, part) {
+    t = text.ToLower();
+    n = part.Length();
+    for (k = 0; k + n <= t.Length(); k++) if (t.SubString(k, k + n) == part) return 1;
+    return 0;
+}
+
+fun password_callback(prompt, bullets) {
+    ring.SetOpacity(0);
+    box.SetOpacity(1);
+    if (bullets > 0) {
+        typed_prompt = prompt;
+        retry = 0;
+    }
+    if (bullets == 0 && retry == 1 && typed_prompt == prompt) {
+        show_label("Senha incorreta. Tente de novo.", 1, 0.78, 0.55);
+    } else if (lowered_has(prompt, "recovery")) {
+        show_label("Digite a senha de recuperação do disco", 0.85, 0.91, 0.97);
+    } else {
+        show_label("Digite a senha do disco", 0.85, 0.91, 0.97);
+    }
+    if (bullets > 24) bullets = 24;
+    spacing = 22 * s;
+    start = W / 2 - (bullets * spacing) / 2 + spacing / 2 - dot_img.GetWidth() / 2;
+    for (k = 0; k < 24; k++) {
+        if (k < bullets) {
+            dot[k].SetX(start + k * spacing);
+            dot[k].SetY(H * 0.69 + box_img.GetHeight() / 2 - dot_img.GetHeight() / 2);
+            dot[k].SetOpacity(1);
+        } else dot[k].SetOpacity(0);
+    }
+}
+Plymouth.SetDisplayPasswordFunction(password_callback);
+
+fun normal_callback() {
+    if (typed_prompt != "") retry = 1;
+    box.SetOpacity(0);
+    label.SetOpacity(0);
+    for (k = 0; k < 24; k++) dot[k].SetOpacity(0);
+    ring.SetOpacity(1);
+}
+Plymouth.SetDisplayNormalFunction(normal_callback);

@@ -10,13 +10,30 @@ mudanças. Decisão do mantenedor em 2026-12-05.
 - **Sem rotina automática** (nem CI, nem tarefa agendada): é uma conferência feita junto, à mão.
   Se um dia isso mudar, vira uma issue nova.
 - **A imagem é reprodutível:** ela vem de um dia fixo do Arch Linux Archive, escrito numa linha só,
-  em `iso/mirrorlist-archive`. A data só muda no sábado, e só se tudo abaixo passar.
+  em `iso/mirrorlist-archive`. A data só muda no sábado, e só se tudo abaixo passar. A linha vale para os
+  três repositórios do Arch que a imagem liga (`core`, `extra` e `multilib`, em `iso/pacman.conf`): o `multilib`
+  não tem data própria.
 
 ## O que se faz a cada sábado
 
 1. **Subir a data da imagem.** Em `iso/mirrorlist-archive`, trocar a data pela de ontem (sexta), o
    último dia que o Arquivo já fechou por inteiro:
    `Server = https://archive.archlinux.org/repos/AAAA/MM/DD/$repo/os/$arch`.
+
+   **Conferir o par do driver da NVIDIA na data nova.** O `extra` e o `multilib` são publicados à parte, e as
+   bibliotecas de 32 bits do driver (`lib32-nvidia-utils`, do `multilib`) pedem a versão exata do `nvidia-utils`
+   (do `extra`). Um dia que apanhou um sem o outro é um dia a não usar. Com a data nova em `dia`:
+
+   ```sh
+   dia=AAAA/MM/DD
+   for par in extra:nvidia-utils multilib:lib32-nvidia-utils; do
+       curl -sf "https://archive.archlinux.org/repos/$dia/${par%%:*}/os/x86_64/${par%%:*}.db" \
+           | tar -tz | grep "^${par##*:}-[0-9][^/]*/$"
+   done
+   ```
+
+   Saem duas linhas, `nvidia-utils-V-R/` e `lib32-nvidia-utils-V-R/`, e o `V` (a versão antes do último
+   traço) tem de ser o mesmo. O `R` pode diferir.
 2. **Renovar o Arch dos contêineres.** O `scripts/check-arch.sh` (do repositório KoemaDE) e o `scripts/build-package.sh`
    usam o Arch do dia em que a imagem do Docker foi construída, e o Docker a guarda até o arquivo
    dela mudar. Para pegar o Arch desta semana:
@@ -37,7 +54,7 @@ mudanças. Decisão do mantenedor em 2026-12-05.
 4. **A suíte inteira**, aqui (`cargo test --workspace`) e no Arch (`scripts/check-arch.sh`, do repositório KoemaDE).
    Se um teste das janelas do Koema Shell falhar uma vez por tempo, rodar de novo antes de culpar
    o Arch (são os instáveis conhecidos).
-5. **Os pacotes e o repositório.** `scripts/build-package.sh` para `koemawm`, `koema-shell`,
+5. **Os pacotes e o repositório.** `scripts/build-package.sh` para `koema-comp`, `koema-shell`,
    `koema-painel` e `koemaos`, depois `scripts/build-repo.sh` (com a chave de verdade, quando
    houver).
 
@@ -54,8 +71,32 @@ mudanças. Decisão do mantenedor em 2026-12-05.
    serial), depois `scripts/boot-iso.sh uefi` e `scripts/boot-iso.sh bios`. A ISO que se entrega é a de
    `scripts/build-iso.sh`, sem a opção (`koemaos-AAAA.MM.DD-x86_64.iso`; a de teste se chama `koemaos-serial-...`).
 7. **Uma instalação numa VM**, do começo ao fim, com o instalador (quando estiver pronto), entrando na sessão do Koema.
+   No sistema instalado `swapon --show` lista `/dev/zram0` e `systemctl is-active earlyoom` diz `active` (veja "A memória cheia" no manual).
+   No sistema instalado o `multilib` está ligado: `grep -A2 '^\[multilib\]' /etc/pacman.conf` mostra o `SigLevel` e
+   o `Include`, e `pacman -Sy` baixa o banco dele. Se a VM tem o driver da NVIDIA (o caminho forçado), depois do
+   `pacman -Syu` o `scripts/conferir-versoes-nvidia.sh` sai com 0: o `nvidia-utils`, o `nvidia-open` e o
+   `lib32-nvidia-utils` na mesma versão do programa.
+   O arranque tem a cara do KoemaOS: no sistema instalado, olhar o menu do GRUB (tema, nomes simples das entradas,
+   o outro sistema ao lado) e a animação de arranque até a tela de entrar, e conferir que `plymouth.enable=0` na linha do
+   kernel a desliga e que o "vídeo seguro" sobe com as mensagens. No sábado mudam o `grub` (o `00_header` e o `10_linux`
+   que o `koema-boot grub-cfg` lê), o `plymouth` (o gancho `plymouth` do `mkinitcpio` e a linguagem de script do tema) e
+   o `mkinitcpio`: se um deles mudou, refazer `grub-mkconfig` + `koema-boot grub-cfg` numa VM e olhar. Na imagem:
+   o menu do GRUB em UEFI (CD, pendrive e, por `loopback.cfg`, o ISO em arquivo) e o menu do syslinux em BIOS.
 8. **Aceitar ou não.** Tudo passou: commit com a data nova ("Base de AAAA-MM-DD"). Algo quebrou:
    a data volta para a da semana anterior, e o que quebrou vira uma issue.
+
+## O que o sistema instalado segue
+
+A data fixa é da **imagem**. O sistema instalado usa o espelho do Arch do dia (`/etc/pacman.d/mirrorlist`), para
+os três repositórios do Arch, mais o `[koemaos]`, que sobe no sábado. Por isso:
+
+- Os 32 bits da NVIDIA (`lib32-nvidia-utils`) saem do `multilib` e o driver de 64 bits do `extra` (hoje nenhum
+  pacote do driver é do `[koemaos]`). O `pacman` só aceita os dois na mesma versão do programa.
+- Se o `extra` já tem o `nvidia-utils` novo e o `multilib` ainda não tem o par, quem tem os 32 bits instalados vê
+  o `pacman -Syu` recusar ("installing nvidia-utils breaks dependency ... required by lib32-nvidia-utils") até o
+  `multilib` alcançar. Espere e rode de novo; não force com `-dd` nem pule o pacote.
+- O driver de 64 bits que o instalador põe vem da pasta da imagem (a data da imagem). As bibliotecas de 32 bits
+  pedidas depois vêm do `multilib` do dia: o `koema-hw instalar` só as instala depois de `pacman -Syu`.
 
 ## Em aberto
 

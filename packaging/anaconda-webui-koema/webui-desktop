@@ -1,0 +1,101 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+#
+# KoemaOS' version of anaconda-webui's `webui-desktop` (the upstream script, Copyright (C) 2018 Red Hat,
+# Inc., LGPL-2.1-or-later, assumes Fedora). Run as root by the installer on the live system: starts the
+# web service of the installer (cockpit-ws, on 127.0.0.1 only) and shows its page in Firefox, in the
+# live user's Koema session, in a window of its own, with a profile thrown away at the end. When this
+# script ends, by any path (the window closed, the installer's Quit, a signal), the web service stops.
+#
+# Differences from upstream: no remote mode (-r and -n are not accepted); `runuser` instead of `pkexec`
+# (this script is already root); no `nc` (bash's /dev/tcp checks the port); the live user is looked up
+# by name; no dbus-run-session or root Wayland socket (that is the boot.iso case, KoemaOS has only a live);
+# the browser opens only once the installer has written its configuration (the page reads it once, when
+# it loads, and stays on "Initializing..." for good if it is not there yet); the window has its own
+# application id, so the taskbar shows the installer's icon and not Firefox's.
+#
+# Usage: webui-desktop [-t THEME]     (THEME: a folder of /usr/share/anaconda/firefox-theme, default "koemaos")
+set -eu
+
+THEME_ID=koemaos
+while getopts t: option; do
+    case "$option" in
+        t) THEME_ID=$OPTARG ;;
+        *) echo "Usage: $0 [-t THEME_ID]" >&2; exit 1 ;;
+    esac
+done
+
+URL=http://127.0.0.1/cockpit/@localhost/anaconda-webui/index.html
+THEME_DIR=/usr/share/anaconda/firefox-theme/$THEME_ID
+# the application id of the window (the name of the installer's .desktop file)
+APP_ID=koemaos-instalar
+[ -d "$THEME_DIR" ] || { echo "webui-desktop: no Firefox theme $THEME_DIR" >&2; exit 1; }
+
+BLOCK_ON_PID=
+BROWSER_HOME=
+# Runs on every way out: Firefox, its throwaway profile and the web service go with the script.
+cleanup() {
+    set +e
+    trap - EXIT
+    [ -z "$BLOCK_ON_PID" ] || kill "$BLOCK_ON_PID" 2>/dev/null
+    [ -z "$BROWSER_HOME" ] || rm -rf "$BROWSER_HOME"
+    systemctl stop webui-cockpit-ws
+}
+trap cleanup EXIT
+# a signal ends the script through the EXIT trap (the installer's Quit sends SIGTERM)
+trap 'exit 143' INT QUIT PIPE TERM HUP
+
+# the user whose session shows the page: whoever started the installer (sudo, pkexec), or the live user
+installer_user() {
+    local uid=${PKEXEC_UID:-${SUDO_UID:-}}
+    if [ -n "$uid" ] && [ "$uid" != 0 ]; then id -un "$uid"; return; fi
+    if id liveuser >/dev/null 2>&1; then echo liveuser; return; fi
+    awk -F: '$3 >= 1000 && $3 < 60000 { print $1; exit }' /etc/passwd
+}
+USER_NAME=$(installer_user)
+[ -n "$USER_NAME" ] || { echo "webui-desktop: no user to show the page to" >&2; exit 1; }
+USER_UID=$(id -u "$USER_NAME")
+RUNTIME=/run/user/$USER_UID
+[ -d "$RUNTIME" ] || { echo "webui-desktop: $RUNTIME does not exist: $USER_NAME has no session" >&2; exit 1; }
+
+systemctl start webui-cockpit-ws
+
+# the service must answer before the browser opens (at most 15 s)
+answers() { (exec 3<>/dev/tcp/127.0.0.1/80) 2>/dev/null; }
+for _ in $(seq 30); do
+    answers && break
+    sleep 0.5
+done
+answers || { echo "webui-desktop: the web service does not answer on 127.0.0.1:80" >&2; exit 1; }
+
+# the installer writes its configuration early; the page reads it when it loads (at most 120 s)
+for _ in $(seq 240); do
+    [ -f /run/anaconda/anaconda.conf ] && break
+    sleep 0.5
+done
+[ -f /run/anaconda/anaconda.conf ] || { echo "webui-desktop: the installer wrote no configuration in 120 s" >&2; exit 1; }
+
+# the Wayland socket of the user's session: the user manager's environment first, then the folder itself
+SESSION_ENV=$(runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$RUNTIME" systemctl --user show-environment 2>/dev/null || true)
+WAYLAND=$(printf '%s\n' "$SESSION_ENV" | sed -n 's/^WAYLAND_DISPLAY=//p' | head -n 1)
+if [ -z "$WAYLAND" ]; then
+    WAYLAND=$(find "$RUNTIME" -maxdepth 1 -type s -name 'wayland-*' -printf '%f\n' | sort | head -n 1)
+fi
+[ -n "$WAYLAND" ] || { echo "webui-desktop: no Wayland socket in $RUNTIME" >&2; exit 1; }
+
+BROWSER_HOME=$(mktemp --directory --tmpdir webui-desktop.XXXXXX)
+chown "$USER_NAME" "$BROWSER_HOME"
+PROFILE=$BROWSER_HOME/firefox-profile
+runuser -u "$USER_NAME" -- mkdir -p "$PROFILE"
+cp -a "$THEME_DIR/." "$PROFILE/"
+chown -R "$USER_NAME" "$PROFILE"
+
+# MOZ_GTK_TITLEBAR_DECORATION=client: the title bar is Firefox's own tab strip, which the profile dresses in the
+# colours of the installer and reduces to the title of the page and the window buttons (the system's bar would
+# read "<title> - Mozilla Firefox" in the colours of the toolkit)
+HOME="$BROWSER_HOME" runuser -u "$USER_NAME" -- env \
+    HOME="$BROWSER_HOME" XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$WAYLAND" \
+    MOZ_ENABLE_WAYLAND=1 MOZ_APP_REMOTINGNAME="$APP_ID" MOZ_GTK_TITLEBAR_DECORATION=client \
+    firefox --new-instance --profile "$PROFILE" --name "$APP_ID" --class "$APP_ID" "$URL" &
+BLOCK_ON_PID=$!
+wait "$BLOCK_ON_PID"

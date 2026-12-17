@@ -1,0 +1,13 @@
+# The GRUB theme reaches /boot/grub/themes/koema (where GRUB reads it in every layout) when the package
+# installs or updates it. Nothing happens, and nothing breaks, where there is no /boot/grub yet:
+# the installer runs the same command once it has put GRUB there.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/share/koema-boot/grub/*
+
+[Action]
+Description = Updating the KoemaOS boot menu theme in /boot/grub...
+When = PostTransaction
+Exec = /usr/bin/koema-boot grub-tema

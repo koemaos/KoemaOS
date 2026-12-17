@@ -6,6 +6,6 @@ enable pipewire-pulse.socket
 enable wireplumber.service
 disable filter-chain.service
 # Orca ships orca.service (WantedBy=graphical-session.target, Restart=always), which
-# would run it in every session whatever the Painel says. koemaWM starts and ends Orca by the
+# would run it in every session whatever the Painel says. Koema Comp starts and ends Orca by the
 # `[accessibility] screen_reader` key (in the session and on the login screen), so the unit is off.
 disable orca.service

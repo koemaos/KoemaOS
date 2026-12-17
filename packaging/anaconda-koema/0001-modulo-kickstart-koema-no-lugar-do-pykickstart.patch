@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..49c9241
 --- /dev/null
 +++ b/pyanaconda/core/kickstart_koema.py
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,131 @@
 +# SPDX-License-Identifier: GPL-3.0-or-later
 +#
 +# Koema: what the installer used to take from pykickstart (GPL-2.0-only), written here
@@ -29,11 +29,12 @@ index 0000000..49c9241
 +KS_SCRIPT_PREINSTALL = 3
 +KS_SCRIPT_ONERROR = 4
 +
-+# Automatic partitioning schemes (read by name from the configuration).
-+AUTOPART_TYPE_BTRFS = 0
-+AUTOPART_TYPE_LVM = 1
-+AUTOPART_TYPE_LVM_THINP = 2
-+AUTOPART_TYPE_PLAIN = 3
++# Automatic partitioning schemes (read by name from the configuration). The numbers are the ones the
++# Web UI sends over D-Bus (anaconda-webui 90, src/apis/storage_partitioning.js), not the kickstart library's.
++AUTOPART_TYPE_PLAIN = 0
++AUTOPART_TYPE_BTRFS = 1
++AUTOPART_TYPE_LVM = 2
++AUTOPART_TYPE_LVM_THINP = 3
 +AUTOPART_TYPE_STRATIS = 4
 +
 +# Which partitions to clear.

@@ -1,0 +1,13 @@
+# The theme (and the hook of the boot image) live inside the initramfs: a new version of them needs a new
+# image. Only on an upgrade: at the first install the installer makes the image after copying the system
+# (and the image builder makes its own), and a hook at that time would find no kernel to make one for.
+[Trigger]
+Type = Path
+Operation = Upgrade
+Target = usr/share/plymouth/themes/koema/*
+Target = etc/mkinitcpio.conf.d/55-koema-plymouth.conf
+
+[Action]
+Description = Updating the boot image with the KoemaOS boot animation...
+When = PostTransaction
+Exec = /usr/bin/mkinitcpio -P

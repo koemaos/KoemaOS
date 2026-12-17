@@ -1,0 +1,416 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// The look of the KoemaOS installer: the colours, type, rounding and movement of the identity (MARCA.md) laid over
+// PatternFly's own variables, plus the effects of the page. Written for KoemaOS; the effects are plain CSS and
+// requestAnimationFrame, no library. Every moving thing is switched off by prefers-reduced-motion.
+
+// ---------------------------------------------------------------- the identity
+:root {
+  --k-noite: #0b1e36;
+  --k-madrugada: #12345a;
+  --k-azul-koema: #1f5fa8;
+  --k-azul-profundo: #174a85;
+  --k-azul-ceu: #4c95e0;
+  --k-azul-claro: #6aaef0;
+  --k-nevoa: #d8e8f7;
+  --k-cobre: #c07a45;
+  --k-cobre-texto: #985826;
+  --k-cobre-claro: #e0a06e;
+  --k-aurora: #f2bc8a;
+  --k-dourado: #d9a84a;
+  // the theme (light)
+  --k-fundo: #f3f5f8;
+  --k-camada: #fff;
+  --k-cartao: #fff;
+  --k-borda: #e1e6ed;
+  --k-texto: #1b1f24;
+  --k-texto-2: #5b6472;
+  --k-acento: #1f5fa8;
+  --k-acento-hover: #174a85;
+  --k-acento-clicado: #12345a;
+  --k-sobre-acento: #fff;
+  --k-sobre-aviso: #fff;
+  --k-sobre-erro: #fff;
+  --k-sucesso: #1d7a57;
+  --k-aviso: #8f5f07;
+  --k-erro: #c0392b;
+  --k-cobre-quente: var(--k-cobre-texto);
+  --k-suave: rgba(31, 95, 168, 0.1);
+  --k-sombra-cartao: 0 2px 4px rgba(11, 30, 54, 0.1);
+  --k-ease: cubic-bezier(0, 0, 0, 1);
+  color-scheme: light;
+}
+
+:root.pf-v6-theme-dark {
+  --k-fundo: #1a1f27;
+  --k-camada: #222832;
+  --k-cartao: #2a313c;
+  --k-borda: #323a46;
+  --k-texto: #f1f4f8;
+  --k-texto-2: #a9b2bf;
+  --k-acento: #6aaef0;
+  --k-acento-hover: #8dc1f4;
+  --k-acento-clicado: #4c95e0;
+  --k-sobre-acento: #0b1e36;
+  --k-sobre-aviso: #0b1e36;
+  --k-sobre-erro: #0b1e36;
+  --k-sucesso: #4fc08d;
+  --k-aviso: #e8b55a;
+  --k-erro: #ff8f86;
+  --k-cobre-quente: var(--k-cobre-claro);
+  --k-suave: rgba(106, 174, 240, 0.14);
+  --k-sombra-cartao: 0 2px 4px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+
+// PatternFly's tokens, on the body (closer than the :root rules of the theme, so these win in both themes)
+body.anaconda {
+  --pf-t--global--font--family--body: "Inter", "Inter Variable", system-ui, sans-serif;
+  --pf-t--global--font--family--heading: "Inter Display", "Inter", "Inter Variable", system-ui, sans-serif;
+  --pf-t--global--font--family--mono: "JetBrains Mono", ui-monospace, monospace;
+  --pf-t--global--font--weight--heading--default: 600;
+  --pf-t--global--font--weight--body--bold: 600;
+
+  --pf-t--global--border--radius--tiny: 4px;
+  --pf-t--global--border--radius--small: 4px;
+  --pf-t--global--border--radius--medium: 8px;
+  --pf-t--global--border--radius--large: 12px;
+  --pf-t--global--border--radius--control--default: 4px;
+  --pf-t--global--border--radius--control--form-element: 4px;
+  --pf-t--global--border--radius--action--default: 4px;
+  --pf-t--global--border--radius--action--plain--default: 4px;
+  --pf-v6-c-button--BorderRadius: 4px;
+
+  --pf-t--global--background--color--primary--default: var(--k-camada);
+  --pf-t--global--background--color--primary--hover: var(--k-suave);
+  --pf-t--global--background--color--primary--clicked: var(--k-suave);
+  --pf-t--global--background--color--secondary--default: var(--k-fundo);
+  --pf-t--global--background--color--secondary--hover: var(--k-suave);
+  --pf-t--global--background--color--secondary--clicked: var(--k-suave);
+  --pf-t--global--background--color--floating--default: var(--k-cartao);
+  --pf-t--global--background--color--control--default: var(--k-camada);
+  --pf-t--global--background--color--action--plain--hover: var(--k-suave);
+  --pf-t--global--background--color--action--plain--clicked: var(--k-suave);
+  --pf-t--global--background--color--action--plain--alt--hover: var(--k-suave);
+
+  --pf-t--global--text--color--regular: var(--k-texto);
+  --pf-t--global--text--color--subtle: var(--k-texto-2);
+  --pf-t--global--text--color--link--default: var(--k-acento);
+  --pf-t--global--text--color--link--hover: var(--k-acento-hover);
+  --pf-t--global--text--color--brand--default: var(--k-acento);
+  --pf-t--global--text--color--brand--hover: var(--k-acento-hover);
+  --pf-t--global--text--color--brand--clicked: var(--k-acento-clicado);
+  --pf-t--global--text--color--on-brand--default: var(--k-sobre-acento);
+  --pf-t--global--text--color--on-brand--hover: var(--k-sobre-acento);
+  --pf-t--global--text--color--on-brand--clicked: var(--k-sobre-acento);
+  --pf-t--global--icon--color--regular: var(--k-texto);
+  --pf-t--global--icon--color--subtle: var(--k-texto-2);
+  --pf-t--global--icon--color--brand--default: var(--k-acento);
+  --pf-t--global--icon--color--on-brand--default: var(--k-sobre-acento);
+
+  --pf-t--global--color--brand--default: var(--k-acento);
+  --pf-t--global--color--brand--hover: var(--k-acento-hover);
+  --pf-t--global--color--brand--clicked: var(--k-acento-clicado);
+  --pf-t--global--color--brand--accent--default: var(--k-acento);
+  --pf-t--global--color--brand--accent--hover: var(--k-acento-hover);
+  --pf-t--global--color--brand--accent--clicked: var(--k-acento-clicado);
+  --pf-t--global--border--color--brand--default: var(--k-acento);
+  --pf-t--global--border--color--brand--hover: var(--k-acento-hover);
+  --pf-t--global--border--color--brand--clicked: var(--k-acento-clicado);
+  --pf-t--global--border--color--default: var(--k-borda);
+  --pf-t--global--border--color--hover: var(--k-acento);
+  --pf-t--global--border--color--clicked: var(--k-acento);
+
+  --pf-t--global--color--status--success--default: var(--k-sucesso);
+  --pf-t--global--color--status--success--hover: var(--k-sucesso);
+  --pf-t--global--icon--color--status--success--default: var(--k-sucesso);
+  --pf-t--global--text--color--status--success--default: var(--k-sucesso);
+  --pf-t--global--border--color--status--success--default: var(--k-sucesso);
+  --pf-t--global--color--status--warning--default: var(--k-aviso);
+  --pf-t--global--icon--color--status--warning--default: var(--k-aviso);
+  --pf-t--global--text--color--status--warning--default: var(--k-aviso);
+  --pf-t--global--border--color--status--warning--default: var(--k-aviso);
+  --pf-t--global--color--status--danger--default: var(--k-erro);
+  --pf-t--global--color--status--danger--hover: var(--k-erro);
+  --pf-t--global--color--status--danger--clicked: var(--k-erro);
+  --pf-t--global--text--color--status--on-danger--default: var(--k-sobre-erro);
+  --pf-t--global--text--color--status--on-danger--hover: var(--k-sobre-erro);
+  --pf-t--global--text--color--status--on-danger--clicked: var(--k-sobre-erro);
+  --pf-t--global--text--color--status--on-warning--default: var(--k-sobre-aviso);
+  --pf-t--global--text--color--status--on-warning--hover: var(--k-sobre-aviso);
+  --pf-t--global--text--color--status--on-warning--clicked: var(--k-sobre-aviso);
+  --pf-t--global--color--status--warning--hover: var(--k-aviso);
+  --pf-t--global--color--status--warning--clicked: var(--k-aviso);
+  --pf-t--global--icon--color--status--danger--default: var(--k-erro);
+  --pf-t--global--text--color--status--danger--default: var(--k-erro);
+  --pf-t--global--border--color--status--danger--default: var(--k-erro);
+
+  font-family: var(--pf-t--global--font--family--body);
+  background: var(--k-fundo);
+  color: var(--k-texto);
+}
+
+// everything below sits under body.anaconda: PatternFly's own stylesheets come after ours and must lose
+body.anaconda {
+// the outer shell
+.pf-v6-c-page, .pf-v6-c-page__main-container, .pf-v6-c-page__main {
+  background: var(--k-fundo);
+}
+
+// ---------------------------------------------------------------- the top bar: Noite, logo, title
+.pf-v6-c-page__main-group > .pf-v6-c-page__main-section:first-child {
+  background: linear-gradient(100deg, var(--k-noite) 0%, var(--k-madrugada) 160%);
+  border-block-end: 1px solid rgba(216, 232, 247, 0.12);
+  padding-block: 0.6rem;
+  --pf-v6-c-content--Color: var(--k-nevoa);
+  --pf-v6-c-content--h1--Color: var(--k-nevoa);
+
+  h1 { color: var(--k-nevoa); font-size: 1.05rem; font-weight: 500; letter-spacing: 0.01em; }
+  h1::before { content: ""; display: inline-block; width: 1px; height: 1.2em; margin-inline-end: 0.9rem; vertical-align: -0.2em; background: rgba(216, 232, 247, 0.35); }
+}
+.koema-logo { height: 2rem; width: auto; display: block; }
+// the kebab and any plain button of the bar
+#toggle-kebab { color: var(--k-nevoa); svg, path { fill: var(--k-nevoa); } &:hover path { fill: #fff; } }
+
+// ---------------------------------------------------------------- the side bar of steps
+.pf-v6-c-wizard__nav, .pf-v6-c-wizard__toggle {
+  background: var(--k-noite);
+  --pf-v6-c-wizard__nav--BackgroundColor: var(--k-noite);
+  --pf-v6-c-wizard__toggle--BackgroundColor: var(--k-noite);
+  border-inline-end: 0;
+  color: var(--k-nevoa);
+}
+.pf-v6-c-wizard__nav {
+  padding-block: 1rem;
+  .pf-v6-c-wizard__nav-link {
+    color: var(--k-nevoa);
+    border-radius: 8px;
+    transition: background 167ms var(--k-ease), color 167ms var(--k-ease);
+    &::before { background: transparent; color: var(--k-nevoa); }
+    &:hover:not(.pf-m-current):not(.pf-m-disabled):not([aria-disabled="true"]) { background: rgba(216, 232, 247, 0.1); }
+    &.pf-m-disabled, &[aria-disabled="true"] { color: #9fb4cc; cursor: default; }
+    &.pf-m-current, &[aria-current="step"] {
+      background: var(--k-azul-koema) !important;
+      background-image: none !important;
+      color: #fff !important;
+      font-weight: 600;
+      &::before { background: transparent !important; color: #fff !important; }
+      &::after { content: none !important; }
+      > * { background: transparent !important; color: #fff !important; }
+    }
+  }
+}
+.pf-v6-c-wizard__toggle-num, .pf-v6-c-wizard__toggle-list-item { color: var(--k-nevoa); }
+// a step with its sub-steps open (Mount-point assignment): the sub-step carries the accent, the step above it only a lighter plate
+.pf-v6-c-wizard__nav .pf-v6-c-wizard__nav-item.pf-m-expanded > .pf-v6-c-wizard__nav-link { background: rgba(216, 232, 247, 0.12) !important; }
+
+// ---------------------------------------------------------------- the content
+.pf-v6-c-wizard__main { background: var(--k-fundo); position: relative; isolation: isolate; }
+.pf-v6-c-wizard__main-body { padding: 1.75rem 2.25rem; position: static; }
+.pf-v6-c-wizard__footer {
+  background: var(--k-camada);
+  border-block-start: 1px solid var(--k-borda);
+}
+.pf-v6-c-title.pf-m-h2, h2.pf-v6-c-title { font-family: var(--pf-t--global--font--family--heading); font-size: 1.75rem; line-height: 2.25rem; font-weight: 600; color: var(--k-texto); }
+.pf-v6-c-card, .pf-v6-c-menu, .pf-v6-c-modal-box, .pf-v6-c-popover__content, .pf-v6-c-table, .pf-v6-c-alert {
+  --pf-v6-c-card--BackgroundColor: var(--k-cartao);
+  --pf-v6-c-card--BorderColor: var(--k-borda);
+  --pf-v6-c-card--BorderRadius: 8px;
+}
+.pf-v6-c-card { box-shadow: var(--k-sombra-cartao); border: 1px solid var(--k-borda); border-radius: 8px; }
+.pf-v6-c-menu { border-radius: 8px; }
+.pf-v6-c-modal-box { border-radius: 12px; box-shadow: 0 8px 16px rgba(11, 30, 54, 0.14); }
+
+// buttons: the main one is the accent; the others keep their PatternFly shape with our colours
+.pf-v6-c-button { --pf-v6-c-button--BorderRadius: 4px; }
+.pf-v6-c-button.pf-m-primary { font-weight: 600; letter-spacing: 0.005em; }
+.pf-v6-c-button { transition: background 167ms var(--k-ease), box-shadow 167ms var(--k-ease), transform 83ms var(--k-ease); }
+.pf-v6-c-button:active:not(:disabled):not([aria-disabled="true"]) { transform: translateY(1px); }
+
+// ---------------------------------------------------------------- the storage screens (reclaim space, mount points, the editor)
+// the labels of the mount table: required and recommended in the colour of warnings, custom in the accent, not PatternFly's loud ones
+.pf-v6-c-label {
+  --pf-v6-c-label--m-yellow--BackgroundColor: color-mix(in srgb, var(--k-aviso) 18%, var(--k-camada));
+  --pf-v6-c-label--m-yellow--Color: var(--k-texto);
+  --pf-v6-c-label--m-yellow__icon--Color: var(--k-aviso);
+  --pf-v6-c-label--m-purple--BackgroundColor: color-mix(in srgb, var(--k-acento) 16%, var(--k-camada));
+  --pf-v6-c-label--m-purple--Color: var(--k-texto);
+  --pf-v6-c-label--m-purple__icon--Color: var(--k-acento);
+}
+.pf-v6-c-label.pf-m-yellow { border: 1px solid color-mix(in srgb, var(--k-aviso) 45%, transparent); }
+.pf-v6-c-label.pf-m-purple { border: 1px solid color-mix(in srgb, var(--k-acento) 40%, transparent); }
+// the tooltip of the icons in a row
+.pf-v6-c-tooltip {
+  --pf-v6-c-tooltip__content--BackgroundColor: var(--k-noite);
+  --pf-v6-c-tooltip__content--Color: var(--k-nevoa);
+  .pf-v6-c-tooltip__content { border: 1px solid rgba(216, 232, 247, 0.25); border-radius: 4px; }
+}
+// a partition marked to be erased or shrunk: a stripe, a tint, and the word the row already has (never colour alone)
+#reclaim-space-modal-table tr.reclaim-space-modal-table-row:has(.reclaim-space-modal-device-action-delete) {
+  background: color-mix(in srgb, var(--k-erro) 9%, transparent);
+  > :first-child { box-shadow: inset 4px 0 0 var(--k-erro); }
+}
+#reclaim-space-modal-table tr.reclaim-space-modal-table-row:has(.reclaim-space-modal-device-action-shrink) {
+  background: color-mix(in srgb, var(--k-aviso) 9%, transparent);
+  > :first-child { box-shadow: inset 4px 0 0 var(--k-aviso); }
+}
+#reclaim-space-modal-table .reclaim-space-modal-device-action-delete { color: var(--k-erro); font-weight: 600; }
+#reclaim-space-modal-table .reclaim-space-modal-device-action-shrink { color: var(--k-aviso); font-weight: 600; }
+// the storage editor opens in a frame: the page around it
+.cockpit-storage-integration-page-section-cockpit-storage { background-color: var(--k-fundo); }
+.cockpit-storage-integration-iframe-cockpit-storage { border-color: var(--k-borda); background: var(--k-fundo); border-radius: 8px; }
+// the warning above the editor: a tint of the warning colour, not a solid bar
+.pf-v6-c-banner.pf-m-warning {
+  --pf-v6-c-banner--BackgroundColor: color-mix(in srgb, var(--k-aviso) 20%, var(--k-cartao));
+  --pf-v6-c-banner--Color: var(--k-texto);
+  font-weight: 500;
+  border-block-end: 1px solid color-mix(in srgb, var(--k-aviso) 45%, transparent);
+  .pf-v6-svg, svg { color: var(--k-aviso); }
+}
+
+// ---------------------------------------------------------------- the pages of disks, the plan and the confirmation:
+// reading comes first, nothing here moves (the effects below leave these screens out on purpose)
+.anaconda-wizard-step-anaconda-screen-method,
+.anaconda-wizard-step-anaconda-screen-storage-configuration,
+.anaconda-wizard-step-anaconda-screen-mount-point-mapping,
+.anaconda-wizard-step-anaconda-screen-review {
+  .pf-v6-c-wizard__main-body > * { animation: none !important; }
+}
+
+// what will be erased stands out by colour AND icon AND word (the word is in the plan itself)
+.koema-plano-apagado, .koema-plano-encolhido {
+  border-inline-start: 4px solid var(--k-erro);
+  background: color-mix(in srgb, var(--k-erro) 9%, var(--k-camada));
+  border-radius: 8px;
+  padding: 0.5rem 0.9rem;
+  font-weight: 600;
+  --pf-v6-c-list--m-plain__item--Color: var(--k-texto);
+  .pf-v6-c-list__item-icon { color: var(--k-erro); }
+}
+.koema-plano-encolhido { border-color: var(--k-aviso); background: color-mix(in srgb, var(--k-aviso) 9%, var(--k-camada)); .pf-v6-c-list__item-icon { color: var(--k-aviso); } }
+
+// ---------------------------------------------------------------- soft entrance of each step (not on the disk pages)
+@keyframes koema-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.pf-v6-c-wizard__main-body > * { animation: koema-entra 333ms var(--k-ease) both; }
+// the moving ground of Boas-vindas is a child of that block and fixed to the window: that block must not move as a whole
+.anaconda-wizard-step-anaconda-screen-language .pf-v6-c-wizard__main-body > * { animation: none; }
+.koema-boas-vindas { animation: koema-entra 333ms var(--k-ease) both; }
+// the bars stay above the ground
+.pf-v6-c-page__main-group > .pf-v6-c-page__main-section:first-child { position: relative; z-index: 2; }
+
+// the label of a checkbox or radio, and a button that looks like a link, end with their text, not at the edge of the
+// page: what answers the click is what the corners hug
+.pf-v6-c-check__label, .pf-v6-c-radio__label { justify-self: start; }
+.pf-v6-c-button.pf-m-link { inline-size: fit-content; }
+
+// the shine that crosses the main button now and then, while it is the next thing to do. Never on the button that
+// erases (warning, danger): nothing there invites the click
+@keyframes koema-brilho { 0%, 70% { transform: translateX(-130%) skewX(-18deg); } 100% { transform: translateX(260%) skewX(-18deg); } }
+#installation-next-btn.pf-m-primary:not([aria-disabled="true"]):not(:disabled) {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; pointer-events: none;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+    transform: translateX(-130%) skewX(-18deg);
+    animation: koema-brilho 5.5s var(--k-ease) 1.2s infinite;
+  }
+}
+
+// ---------------------------------------------------------------- Boas-vindas: Biá, a warm sentence, a moving ground
+.koema-boas-vindas {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+  .koema-bia-ola { width: 100%; max-width: 14rem; height: auto; filter: drop-shadow(0 10px 14px rgba(11, 30, 54, 0.25)); animation: koema-flutua 7s steps(14) infinite alternate; }
+  .koema-acolhida { margin-block-start: 0.75rem; font-size: 1.125rem; line-height: 1.75rem; color: var(--k-texto-2); max-width: 18rem; }
+}
+@media (max-width: 62rem) { .koema-boas-vindas { grid-template-columns: 1fr; .koema-bia-ola { max-width: 8rem; } } }
+@keyframes koema-flutua { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+
+.koema-plumagem { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0.6; }
+.koema-plumagem i {
+  position: absolute; inset-inline-end: 12%; inset-block-end: -6%; width: 15rem; height: 42rem;
+  transform-origin: 50% 100%;
+  border-radius: 100% 0 100% 0 / 100% 0 100% 0;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--k-azul-ceu) 0%, transparent) 0%, color-mix(in srgb, var(--k-azul-ceu) 30%, transparent) 55%, color-mix(in srgb, var(--k-azul-claro) 6%, transparent) 100%);
+  border: 1px solid color-mix(in srgb, var(--k-azul-ceu) 22%, transparent);
+  // the opening is driven by --t (-1..1), which Plumagem's script moves once a second: a CSS animation makes the
+  // browser draw every frame, and without video acceleration that costs a whole core
+  transform: rotate(calc(-62deg + var(--n) * 17deg + var(--t, 0) * (2deg + var(--n) * 0.5deg)));
+  scale: 1 calc(0.72 + var(--n) * 0.045);
+}
+.koema-plumagem i:nth-child(4), .koema-plumagem i:nth-child(5) { background: linear-gradient(0deg, transparent, color-mix(in srgb, var(--k-cobre) 36%, transparent) 60%, color-mix(in srgb, var(--k-aurora) 8%, transparent)); border-color: color-mix(in srgb, var(--k-cobre) 28%, transparent); }
+.koema-plumagem::after { content: ""; position: absolute; inset-inline-end: 12%; inset-block-end: -3rem; width: 9rem; height: 9rem; border-radius: 50%; transform: translateX(7.5rem); background: radial-gradient(circle, color-mix(in srgb, var(--k-cobre) 45%, transparent), transparent 65%); }
+
+// ---------------------------------------------------------------- Instalando: the progress first, the slides below it
+.koema-linha-progresso { height: 4px; border-radius: 2px; background: var(--k-borda); overflow: hidden; margin-block-end: 1.25rem; position: relative; }
+.koema-linha-progresso::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--k-acento), var(--k-cobre), transparent); animation: koema-corre 2.4s ease-in-out infinite; }
+@keyframes koema-corre { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+.koema-slides {
+  margin: 1.5rem auto 0; width: min(46rem, 100%); border-radius: 12px; padding: 1.25rem 1.5rem; position: relative; overflow: hidden;
+  color: var(--k-nevoa);
+  background: linear-gradient(160deg, var(--k-noite), var(--k-madrugada));
+  box-shadow: 0 8px 16px rgba(11, 30, 54, 0.14);
+  display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: 1.5rem; align-items: center; min-height: 9.5rem;
+  .koema-slide-n { font-size: 0.8125rem; color: var(--k-azul-claro); }
+  h3 { font-family: var(--pf-t--global--font--family--heading); font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; color: #fff; margin: 0.15rem 0 0.35rem; }
+  p { margin: 0; color: #c9d7e6; line-height: 1.4rem; font-size: 0.9rem; }
+  img { width: 7rem; height: 7rem; object-fit: contain; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.35)); }
+  .koema-slide { display: contents; }
+  .koema-slide-texto, .koema-slide img { animation: koema-slide 600ms var(--k-ease) both; }
+  .koema-slides-controle { position: absolute; inset-block-end: 0.5rem; inset-inline-start: 1.5rem; display: flex; gap: 0.35rem; align-items: center; }
+  .koema-pontos { display: flex; gap: 0.35rem; i { width: 6px; height: 6px; border-radius: 50%; background: rgba(216, 232, 247, 0.35); &.koema-ponto-atual { width: 18px; border-radius: 3px; background: var(--k-azul-claro); } } }
+  .koema-pausa { background: none; border: 0; color: var(--k-nevoa); cursor: pointer; font-size: 0.8125rem; padding: 0.1rem 0.4rem; border-radius: 4px; text-decoration: underline; }
+  padding-block-end: 2rem;
+}
+@keyframes koema-slide { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@media (max-width: 40rem) { .koema-slides { grid-template-columns: 1fr; img { display: none; } } }
+
+// ---------------------------------------------------------------- the end and the error: Biá
+.koema-bia-fim { display: block; margin: 0 auto 0.5rem; width: 9rem; height: auto; filter: drop-shadow(0 10px 14px rgba(11, 30, 54, 0.25)); }
+.koema-bia-aviso { text-align: center; font-size: 1.125rem; font-weight: 600; color: var(--k-texto); margin: 0; }
+.koema-bia-modal { float: inline-end; width: 6.5rem; height: auto; margin-inline-start: 1rem; }
+
+}
+
+// ---------------------------------------------------------------- the cursor effect (the dot and the four corners)
+// the system pointer goes away only while the effect really runs (the class is set by the script), and stays over fields
+html.koema-alvo-ativo, html.koema-alvo-ativo * { cursor: none !important; }
+html.koema-alvo-ativo.koema-alvo-campo input:not([type="checkbox"], [type="radio"]), html.koema-alvo-ativo.koema-alvo-campo textarea { cursor: text !important; }
+.koema-alvo { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; contain: strict; overflow: hidden;
+  --koema-alvo-cor: var(--k-acento); --koema-alvo-anel: rgba(255, 255, 255, 0.85); --koema-alvo-cotovelo: 0px;
+  &[hidden] { display: none; }
+  &.koema-alvo-noite { --koema-alvo-cor: var(--k-azul-claro); --koema-alvo-anel: rgba(11, 30, 54, 0.7); }
+  &.koema-alvo-pressionado { --koema-alvo-cor: var(--k-cobre); }
+}
+:root.pf-v6-theme-dark .koema-alvo { --koema-alvo-anel: rgba(11, 30, 54, 0.7); }
+:root.pf-v6-theme-dark .koema-alvo.koema-alvo-pressionado { --koema-alvo-cor: var(--k-cobre-claro); }
+.koema-alvo-ponto { position: absolute; left: 0; top: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--koema-alvo-cor); box-shadow: 0 0 0 1.5px var(--koema-alvo-anel); will-change: transform; }
+.koema-alvo-canto { position: absolute; left: 0; top: 0; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid var(--koema-alvo-cor); border-right: 0; border-bottom: 0; border-top-left-radius: var(--koema-alvo-cotovelo); will-change: transform; filter: drop-shadow(0 0 1px var(--koema-alvo-anel)); }
+html.koema-alvo-campo .koema-alvo-ponto { opacity: 0; }
+
+// ---------------------------------------------------------------- reduced motion: everything above stands still
+@media (prefers-reduced-motion: reduce) {
+  .pf-v6-c-wizard__main-body > *, .koema-boas-vindas, .koema-boas-vindas .koema-bia-ola, .koema-slides .koema-slide-texto, .koema-slides img,
+  .koema-linha-progresso::after, #installation-next-btn::after { animation: none !important; }
+  .koema-linha-progresso::after { width: 100%; transform: none; opacity: 0.5; }
+  .pf-v6-c-button, .pf-v6-c-wizard__nav-link { transition: none; }
+}
+
+// the screen of the installation: the progress first, the rest below it (the gap of upstream is huge)
+.anaconda-screen-progress-status {
+  gap: 0.5rem !important;
+  justify-content: flex-start;
+  .pf-v6-c-empty-state { padding-block: 0.5rem; --pf-v6-c-empty-state--m-full-height--MinHeight: 0; min-height: 0; }
+  .pf-v6-c-empty-state__body { margin-block-start: 0.5rem; }
+  .pf-v6-c-progress-stepper { margin-block-start: 0.5rem; }
+  .pf-v6-c-empty-state__title-text { font-size: 1.5rem; }
+}
+.koema-fim { text-align: center; padding-block-start: 1.5rem; position: relative; isolation: isolate; }
+.koema-fim::before { content: ""; position: absolute; inset-inline: 50%; inset-block-start: -2rem; width: 26rem; height: 18rem; margin-inline-start: -13rem; z-index: -1; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--k-cobre) 22%, transparent), color-mix(in srgb, var(--k-azul-ceu) 10%, transparent) 55%, transparent); }
+.pf-v6-c-page__main-section.pf-m-wizard, .pf-v6-c-page__main-section { --pf-v6-c-page__main-section--BackgroundColor: var(--k-fundo); background-color: var(--k-fundo); }
+.anaconda-screen-progress-status-success, .anaconda-screen-progress-status-danger { min-height: calc(100vh - 12rem); justify-content: center; }
+.anaconda-screen-progress-status-success .pf-v6-c-empty-state__icon { display: none; } // Biá and her sentence say it already

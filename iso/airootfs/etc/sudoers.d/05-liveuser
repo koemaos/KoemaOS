@@ -1,1 +1,5 @@
+# The live user has no password, and the installer's shortcut has no terminal to ask in. The wheel rule of
+# the system (10-koemaos-wheel) is read after this file and asks for a password: it wins over NOPASSWD, so
+# the question is also turned off for this user in particular.
 liveuser ALL=(ALL:ALL) NOPASSWD: ALL
+Defaults:liveuser !authenticate

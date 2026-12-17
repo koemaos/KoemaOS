@@ -1,0 +1,154 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* The look of KoemaOS for the Cockpit pages that the installer shows in a frame (the storage editor): the same
+   palette, type and rounding as the installer's own page, as PatternFly's own variables, and nothing else. Cockpit
+   serves this file as /static/branding.css to every page of the Cockpit that runs for the installer, after the
+   page's own stylesheet; the installer's page loads it too, where it changes nothing (the same values). The
+   palette and the lines of tokens are the ones of koema-visual.scss: testes/pagina.sh checks that they have not
+   drifted apart. */
+:root {
+  --k-noite: #0b1e36;
+  --k-madrugada: #12345a;
+  --k-azul-koema: #1f5fa8;
+  --k-azul-profundo: #174a85;
+  --k-azul-ceu: #4c95e0;
+  --k-azul-claro: #6aaef0;
+  --k-nevoa: #d8e8f7;
+  --k-cobre: #c07a45;
+  --k-cobre-texto: #985826;
+  --k-cobre-claro: #e0a06e;
+  --k-aurora: #f2bc8a;
+  --k-dourado: #d9a84a;
+  /* the theme (light) */
+  --k-fundo: #f3f5f8;
+  --k-camada: #fff;
+  --k-cartao: #fff;
+  --k-borda: #e1e6ed;
+  --k-texto: #1b1f24;
+  --k-texto-2: #5b6472;
+  --k-acento: #1f5fa8;
+  --k-acento-hover: #174a85;
+  --k-acento-clicado: #12345a;
+  --k-sobre-acento: #fff;
+  --k-sobre-aviso: #fff;
+  --k-sobre-erro: #fff;
+  --k-sucesso: #1d7a57;
+  --k-aviso: #8f5f07;
+  --k-erro: #c0392b;
+  --k-cobre-quente: var(--k-cobre-texto);
+  --k-suave: rgba(31, 95, 168, 0.1);
+  --k-sombra-cartao: 0 2px 4px rgba(11, 30, 54, 0.1);
+  --k-ease: cubic-bezier(0, 0, 0, 1);
+}
+
+:root.pf-v6-theme-dark {
+  --k-fundo: #1a1f27;
+  --k-camada: #222832;
+  --k-cartao: #2a313c;
+  --k-borda: #323a46;
+  --k-texto: #f1f4f8;
+  --k-texto-2: #a9b2bf;
+  --k-acento: #6aaef0;
+  --k-acento-hover: #8dc1f4;
+  --k-acento-clicado: #4c95e0;
+  --k-sobre-acento: #0b1e36;
+  --k-sobre-aviso: #0b1e36;
+  --k-sobre-erro: #0b1e36;
+  --k-sucesso: #4fc08d;
+  --k-aviso: #e8b55a;
+  --k-erro: #ff8f86;
+  --k-cobre-quente: var(--k-cobre-claro);
+  --k-suave: rgba(106, 174, 240, 0.14);
+  --k-sombra-cartao: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+
+/* before the page's script says which theme it is (a frame is a new page: no white flash in the dark one) */
+html { background: var(--k-fundo); color-scheme: light; }
+html.pf-v6-theme-dark { color-scheme: dark; }
+@media (prefers-color-scheme: dark) { html:not(.pf-v6-theme-dark) { background: #1a1f27; color-scheme: dark; } }
+
+body {
+  --pf-t--global--font--family--body: "Inter", "Inter Variable", system-ui, sans-serif;
+  --pf-t--global--font--family--heading: "Inter Display", "Inter", "Inter Variable", system-ui, sans-serif;
+  --pf-t--global--font--family--mono: "JetBrains Mono", ui-monospace, monospace;
+  --pf-t--global--font--weight--heading--default: 600;
+  --pf-t--global--font--weight--body--bold: 600;
+
+  --pf-t--global--border--radius--tiny: 4px;
+  --pf-t--global--border--radius--small: 4px;
+  --pf-t--global--border--radius--medium: 8px;
+  --pf-t--global--border--radius--large: 12px;
+  --pf-t--global--border--radius--control--default: 4px;
+  --pf-t--global--border--radius--control--form-element: 4px;
+  --pf-t--global--border--radius--action--default: 4px;
+  --pf-t--global--border--radius--action--plain--default: 4px;
+  --pf-v6-c-button--BorderRadius: 4px;
+
+  --pf-t--global--background--color--primary--default: var(--k-camada);
+  --pf-t--global--background--color--primary--hover: var(--k-suave);
+  --pf-t--global--background--color--primary--clicked: var(--k-suave);
+  --pf-t--global--background--color--secondary--default: var(--k-fundo);
+  --pf-t--global--background--color--secondary--hover: var(--k-suave);
+  --pf-t--global--background--color--secondary--clicked: var(--k-suave);
+  --pf-t--global--background--color--floating--default: var(--k-cartao);
+  --pf-t--global--background--color--control--default: var(--k-camada);
+  --pf-t--global--background--color--action--plain--hover: var(--k-suave);
+  --pf-t--global--background--color--action--plain--clicked: var(--k-suave);
+  --pf-t--global--background--color--action--plain--alt--hover: var(--k-suave);
+
+  --pf-t--global--text--color--regular: var(--k-texto);
+  --pf-t--global--text--color--subtle: var(--k-texto-2);
+  --pf-t--global--text--color--link--default: var(--k-acento);
+  --pf-t--global--text--color--link--hover: var(--k-acento-hover);
+  --pf-t--global--text--color--brand--default: var(--k-acento);
+  --pf-t--global--text--color--brand--hover: var(--k-acento-hover);
+  --pf-t--global--text--color--brand--clicked: var(--k-acento-clicado);
+  --pf-t--global--text--color--on-brand--default: var(--k-sobre-acento);
+  --pf-t--global--text--color--on-brand--hover: var(--k-sobre-acento);
+  --pf-t--global--text--color--on-brand--clicked: var(--k-sobre-acento);
+  --pf-t--global--icon--color--regular: var(--k-texto);
+  --pf-t--global--icon--color--subtle: var(--k-texto-2);
+  --pf-t--global--icon--color--brand--default: var(--k-acento);
+  --pf-t--global--icon--color--on-brand--default: var(--k-sobre-acento);
+
+  --pf-t--global--color--brand--default: var(--k-acento);
+  --pf-t--global--color--brand--hover: var(--k-acento-hover);
+  --pf-t--global--color--brand--clicked: var(--k-acento-clicado);
+  --pf-t--global--color--brand--accent--default: var(--k-acento);
+  --pf-t--global--color--brand--accent--hover: var(--k-acento-hover);
+  --pf-t--global--color--brand--accent--clicked: var(--k-acento-clicado);
+  --pf-t--global--border--color--brand--default: var(--k-acento);
+  --pf-t--global--border--color--brand--hover: var(--k-acento-hover);
+  --pf-t--global--border--color--brand--clicked: var(--k-acento-clicado);
+  --pf-t--global--border--color--default: var(--k-borda);
+  --pf-t--global--border--color--hover: var(--k-acento);
+  --pf-t--global--border--color--clicked: var(--k-acento);
+
+  --pf-t--global--color--status--success--default: var(--k-sucesso);
+  --pf-t--global--color--status--success--hover: var(--k-sucesso);
+  --pf-t--global--icon--color--status--success--default: var(--k-sucesso);
+  --pf-t--global--text--color--status--success--default: var(--k-sucesso);
+  --pf-t--global--border--color--status--success--default: var(--k-sucesso);
+  --pf-t--global--color--status--warning--default: var(--k-aviso);
+  --pf-t--global--icon--color--status--warning--default: var(--k-aviso);
+  --pf-t--global--text--color--status--warning--default: var(--k-aviso);
+  --pf-t--global--border--color--status--warning--default: var(--k-aviso);
+  --pf-t--global--color--status--danger--default: var(--k-erro);
+  --pf-t--global--color--status--danger--hover: var(--k-erro);
+  --pf-t--global--color--status--danger--clicked: var(--k-erro);
+  --pf-t--global--text--color--status--on-danger--default: var(--k-sobre-erro);
+  --pf-t--global--text--color--status--on-danger--hover: var(--k-sobre-erro);
+  --pf-t--global--text--color--status--on-danger--clicked: var(--k-sobre-erro);
+  --pf-t--global--text--color--status--on-warning--default: var(--k-sobre-aviso);
+  --pf-t--global--text--color--status--on-warning--hover: var(--k-sobre-aviso);
+  --pf-t--global--text--color--status--on-warning--clicked: var(--k-sobre-aviso);
+  --pf-t--global--color--status--warning--hover: var(--k-aviso);
+  --pf-t--global--color--status--warning--clicked: var(--k-aviso);
+  --pf-t--global--icon--color--status--danger--default: var(--k-erro);
+  --pf-t--global--text--color--status--danger--default: var(--k-erro);
+  --pf-t--global--border--color--status--danger--default: var(--k-erro);
+
+  font-family: var(--pf-t--global--font--family--body);
+  background: var(--k-fundo);
+  color: var(--k-texto);
+}

@@ -1,5 +1,6 @@
 # Tests of the zone, locale and keyboard steps (GPL-3.0-or-later), in a temporary root.
 import gettext
+import locale
 import os
 import subprocess
 import tempfile
@@ -9,6 +10,8 @@ from unittest import mock
 from pyanaconda.core.configuration.anaconda import AnacondaConfiguration
 from pyanaconda.localization import get_suggested_timezone
 from pyanaconda.modules.localization import installation
+from pyanaconda.modules.timezone.timezone import TimezoneService
+from pyanaconda.modules.timezone.timezone_interface import TimezoneInterface
 from pyanaconda.timezone import NTP_SERVICE
 
 
@@ -33,6 +36,56 @@ class Zone(unittest.TestCase):
         conf.read("/etc/anaconda/profile.d/koema.conf")
         self.assertEqual(conf.timezone.geolocation_provider, "")
         self.assertFalse(conf.localization.use_geolocation)
+
+
+class ModuleZone(unittest.TestCase):
+    """The Timezone module suggests the zone of the language whoever sets it: the text interface and
+    the web page tell the modules their language through the Boss (SetLocale)."""
+
+    def setUp(self):
+        # the container has no generated locales: setlocale is not what is tried here
+        patcher = mock.patch("pyanaconda.modules.common.base.base.setlocale")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(os.environ.update, {"LANG": os.environ.get("LANG", "C")})
+        self.module = TimezoneService()
+
+    def test_the_default_is_not_what_the_language_says(self):
+        self.assertEqual(self.module.timezone, "America/New_York")
+
+    def test_each_language_suggests_its_own_zone(self):
+        for locale, zone in (("pt_BR.UTF-8", "America/Sao_Paulo"), ("es_ES.UTF-8", "Europe/Madrid"),
+                             ("en_US.UTF-8", "America/New_York")):
+            self.module.set_locale(locale)
+            self.assertEqual(self.module.timezone, zone, locale)
+
+    def test_the_zone_follows_the_language_until_the_person_chooses_one(self):
+        self.module.set_locale("pt_BR.UTF-8")
+        self.assertEqual(self.module.timezone, "America/Sao_Paulo")
+        self.module.set_locale("es_ES.UTF-8")
+        self.assertEqual(self.module.timezone, "Europe/Madrid")
+        self.module.set_timezone("Europe/Lisbon")
+        self.module.set_locale("pt_BR.UTF-8")
+        self.assertEqual(self.module.timezone, "Europe/Lisbon")
+
+    def test_a_locale_that_has_no_zone_changes_nothing(self):
+        self.module.set_locale("pt_BR.UTF-8")
+        self.module.set_locale("nao e locale")
+        self.assertEqual(self.module.timezone, "America/Sao_Paulo")
+
+    def test_the_change_of_the_zone_by_the_language_is_announced_to_the_interfaces(self):
+        # SetLocale does not emit PropertiesChanged by itself: the web page learns the zone from it
+        interface = TimezoneInterface(self.module)
+        announced = []
+        interface.PropertiesChanged.connect(lambda name, changed, invalidated: announced.append(changed))
+        self.module.set_locale("pt_BR.UTF-8")
+        self.assertEqual(announced[-1]["Timezone"].get_string(), "America/Sao_Paulo")
+
+    def test_the_zone_is_set_even_if_the_locale_is_not_generated(self):
+        with mock.patch("pyanaconda.modules.common.base.base.setlocale", side_effect=locale.Error):
+            with self.assertRaises(locale.Error):
+                self.module.set_locale("es_ES.UTF-8")
+        self.assertEqual(self.module.timezone, "Europe/Madrid")
 
 
 class Locale(unittest.TestCase):
@@ -60,7 +113,7 @@ class Locale(unittest.TestCase):
 
 
 class Keyboard(unittest.TestCase):
-    def test_layouts_go_to_etc_environment_for_koemawm(self):
+    def test_layouts_go_to_etc_environment_for_koema_comp(self):
         root = _root()
         with open(root + "/etc/environment", "w") as fobj:
             fobj.write("EDITOR=vi\nXKB_DEFAULT_LAYOUT=us\n")

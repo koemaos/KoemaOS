@@ -71,6 +71,75 @@ class Bios(unittest.TestCase):
         self.assertIn("GRUB_DISABLE_BOOTNEXT=true", lines)
         self.assertNotIn("GRUB_DEFAULT=saved", lines)
 
+    def test_defaults_with_the_theme_package_ask_for_the_graphical_menu(self):
+        # Koema the theme of koema-boot is in the target: gfxterm and the theme, and nothing else of the menu changes
+        loader = grub2.GRUB2.__new__(grub2.GRUB2)
+        loader._timeout = None
+        loader.console = ""
+        loader.use_bls = False
+        loader.boot_args = set()
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(root + "/etc/default")
+            os.makedirs(root + "/usr/share/koema-boot/grub")
+            open(root + "/usr/share/koema-boot/grub/theme.txt", "w").close()
+            with mock.patch.object(type(conf.target), "system_root", new_callable=mock.PropertyMock,
+                                   return_value=root):
+                loader.write_defaults()
+            lines = open(root + "/etc/default/grub").read().splitlines()
+        self.assertIn('GRUB_TERMINAL_OUTPUT="gfxterm"', lines)
+        self.assertIn('GRUB_THEME="/boot/grub/themes/koema/theme.txt"', lines)
+        self.assertIn('GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"', lines)
+        self.assertIn("GRUB_DEFAULT=0", lines)
+        self.assertIn("GRUB_DISABLE_OS_PROBER=false", lines)
+
+    def test_defaults_without_the_theme_package_keep_the_text_menu(self):
+        loader = grub2.GRUB2.__new__(grub2.GRUB2)
+        loader._timeout = None
+        loader.console = ""
+        loader.use_bls = False
+        loader.boot_args = set()
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(root + "/etc/default")
+            with mock.patch.object(type(conf.target), "system_root", new_callable=mock.PropertyMock,
+                                   return_value=root):
+                loader.write_defaults()
+            text = open(root + "/etc/default/grub").read()
+        self.assertIn('GRUB_TERMINAL_OUTPUT="console"', text)
+        self.assertNotIn("GRUB_THEME", text)
+        self.assertNotIn("splash", text)
+
+    def test_the_theme_goes_in_before_grub_mkconfig_and_the_names_after(self):
+        loader = grub2.GRUB2.__new__(grub2.GRUB2)
+        loader.password = loader.encrypted_password = None
+        loader.boot_args = set()
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(root + "/usr/share/koema-boot/grub")
+            open(root + "/usr/share/koema-boot/grub/theme.txt", "w").close()
+            with mock.patch.object(conf.target, "_system_root", root, create=True), \
+                    mock.patch.object(grub2.GRUB2, "write_defaults"), \
+                    mock.patch.object(grub2.GRUB2, "config_file", "/boot/grub/grub.cfg", create=True), \
+                    mock.patch.object(grub2.util, "execWithRedirect", return_value=0) as run:
+                loader.write_config()
+        names = [c[0] + " " + " ".join(c[1][:1]) for c in calls(run)]
+        self.assertEqual(names, ["grub-editenv -", "koema-boot grub-tema", "grub-mkconfig -o",
+                                 "koema-boot grub-cfg"])
+
+    def test_a_failed_theme_or_names_step_does_not_stop_the_install(self):
+        loader = grub2.GRUB2.__new__(grub2.GRUB2)
+        loader.password = loader.encrypted_password = None
+        loader.boot_args = set()
+
+        def run(program, args, **kwargs):
+            return 1 if program == "koema-boot" else 0
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(root + "/usr/share/koema-boot/grub")
+            open(root + "/usr/share/koema-boot/grub/theme.txt", "w").close()
+            with mock.patch.object(conf.target, "_system_root", root, create=True), \
+                    mock.patch.object(grub2.GRUB2, "write_defaults"), \
+                    mock.patch.object(grub2.GRUB2, "config_file", "/boot/grub/grub.cfg", create=True), \
+                    mock.patch.object(grub2.util, "execWithRedirect", side_effect=run):
+                loader.write_config()
+
     def test_package_is_grub_not_grub2(self):
         self.assertEqual(grub2.GRUB2.packages, ["grub"])
 

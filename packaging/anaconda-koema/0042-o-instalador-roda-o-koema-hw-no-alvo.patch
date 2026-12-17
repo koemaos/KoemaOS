@@ -1,0 +1,149 @@
+diff --git a/pyanaconda/modules/payloads/payload/live_image/installation.py b/pyanaconda/modules/payloads/payload/live_image/installation.py
+index 3bbf9c0..dc94772 100644
+--- a/pyanaconda/modules/payloads/payload/live_image/installation.py
++++ b/pyanaconda/modules/payloads/payload/live_image/installation.py
+@@ -437,6 +437,8 @@ class InstallFromImageTask(Task):
+             "--exclude", "/usr/lib/grub/",
+             "--exclude", "/etc/machine-id",
+             "--exclude", "/etc/machine-info",
++            # Koema: NVIDIA's package files are for the driver step, not for the disk
++            "--exclude", "/usr/share/koemaos/pacotes-nvidia/",
+             os.path.normpath(self._mount_point) + "/",
+             self._sysroot
+         ]
+diff --git a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+index dc82ef0..6f744f8 100644
+--- a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
++++ b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+@@ -47,6 +47,11 @@ LIVE_ONLY_PATHS += [
+     "usr/local/bin/koemaos-instalar",
+ ]
+ 
++# NVIDIA's package files: the copy leaves them out (rsync), this is for a copy that did not
++LIVE_ONLY_PATHS += [
++    "usr/share/koemaos/pacotes-nvidia",
++]
++
+ LIVE_USER = "liveuser"
+ 
+ # the package repository of KoemaOS (the image is given out from the same host)
+diff --git a/pyanaconda/modules/storage/bootloader/bootloader.py b/pyanaconda/modules/storage/bootloader/bootloader.py
+index a8fdbe6..fef0b28 100644
+--- a/pyanaconda/modules/storage/bootloader/bootloader.py
++++ b/pyanaconda/modules/storage/bootloader/bootloader.py
+@@ -44,6 +44,7 @@ from pyanaconda.modules.storage.bootloader.bootloader_interface import (
+ from pyanaconda.modules.storage.bootloader.efi import EFIBase
+ from pyanaconda.modules.storage.bootloader.factory import BootLoaderFactory
+ from pyanaconda.modules.storage.bootloader.grub2 import GRUB2
++from pyanaconda.modules.storage.bootloader.koema_hw import InstallDriversTask
+ from pyanaconda.modules.storage.bootloader.installation import (
+     CollectKernelArgumentsTask,
+     ConfigureBootloaderTask,
+@@ -540,6 +541,12 @@ class BootloaderModule(StorageSubscriberModule):
+                 kernel_versions=kernel_versions,
+                 sysroot=conf.target.system_root
+             ),
++            # Koema: the drivers go in last: the bootloader is installed again for a btrfs root above,
++            # and that makes a new GRUB environment, which would lose the mark koema-hw leaves in it
++            # for the first boot; the boot image is made again by koema-hw itself
++            InstallDriversTask(
++                sysroot=conf.target.system_root
++            ),
+         ]
+ 
+     def fix_zipl_bootloader_with_task(self):
+diff --git a/pyanaconda/modules/storage/bootloader/koema_hw.py b/pyanaconda/modules/storage/bootloader/koema_hw.py
+new file mode 100644
+index 0000000..2ad2a09
+--- /dev/null
++++ b/pyanaconda/modules/storage/bootloader/koema_hw.py
+@@ -0,0 +1,89 @@
++#
++# Koema: the drivers the machine needs, installed in the target (GPL-3.0-or-later).
++#
++import os
++
++from pyanaconda.anaconda_loggers import get_module_logger
++from pyanaconda.core.path import join_paths
++from pyanaconda.core.util import execWithRedirect
++from pyanaconda.modules.common.task import Task
++
++log = get_module_logger(__name__)
++
++# The package files of NVIDIA's current branch in the live image (scripts/pacotes-nvidia.sh). The
++# copy of the live root leaves them out: they are for this step only.
++LIVE_PACKAGES = "/usr/share/koemaos/pacotes-nvidia"
++
++# Where the folder is bound inside the target while koema-hw runs (a plain folder of the target).
++TARGET_PACKAGES = "/var/tmp/koema-pacotes"
++
++# koema-hw reads these instead of /sys and the system's lists when they are set. They reach it
++# through the environment of this process (execWithRedirect hands it over); a path that is to
++# be read inside the target has to exist there, /run is the live's own.
++ENVIRONMENT = ("KOEMA_HW_SYS", "KOEMA_HW_IDS", "KOEMA_HW_MODULES")
++
++
++class InstallDriversTask(Task):
++    """Run `koema-hw instalar` in the target, with the package files of the image.
++
++    The proprietary NVIDIA driver then reaches the disk with no network. This never fails the
++    installation: a driver that did not go in leaves the machine on the free driver or on the
++    basic video, which is a system that starts. koema-hw writes its reason to the log.
++    """
++
++    def __init__(self, sysroot):
++        super().__init__()
++        self._sysroot = sysroot
++
++    @property
++    def name(self):
++        return "Install the drivers of the machine"
++
++    def run(self):
++        if not os.path.exists(join_paths(self._sysroot, "usr/bin/koema-hw")):
++            log.debug("There is no koema-hw in the target.")
++            return
++
++        log.info("Running koema-hw; its variables: %s", {
++            name: os.environ[name] for name in ENVIRONMENT if name in os.environ
++        })
++        bound = False
++        try:
++            bound = self._bind_packages()
++            args = ["instalar"] + (["--pacotes", TARGET_PACKAGES] if bound else [])
++            rc = execWithRedirect("koema-hw", args, root=self._sysroot)
++            if rc:
++                log.warning("koema-hw instalar returned %s: the drivers were not all installed.", rc)
++        except OSError as e:
++            log.warning("koema-hw could not run: %s", e)
++        finally:
++            if bound:
++                self._unbind_packages()
++
++    def _bind_packages(self):
++        """Show the folder of package files inside the target; False if there is none."""
++        if not os.path.isdir(LIVE_PACKAGES):
++            log.debug("No folder of package files in the live image.")
++            return False
++
++        folder = join_paths(self._sysroot, TARGET_PACKAGES)
++        os.makedirs(folder, exist_ok=True)
++        rc = execWithRedirect("mount", ["--bind", "-o", "ro", LIVE_PACKAGES, folder])
++        if rc:
++            log.warning("Could not bind %s, mount returned %s.", LIVE_PACKAGES, rc)
++            os.rmdir(folder)
++            return False
++
++        return True
++
++    def _unbind_packages(self):
++        """Take it away again: a mount left behind would keep the target busy at the unmount."""
++        folder = join_paths(self._sysroot, TARGET_PACKAGES)
++        if execWithRedirect("umount", [folder]) and execWithRedirect("umount", ["-l", folder]):
++            log.warning("Could not unmount %s.", folder)
++            return
++
++        try:
++            os.rmdir(folder)
++        except OSError as e:
++            log.warning("Could not remove %s: %s", folder, e)

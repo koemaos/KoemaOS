@@ -1,5 +1,5 @@
 [Unit]
-Description=A frame reached the screen (koemaWM writes the file at its first retrace)
+Description=A frame reached the screen (Koema Comp writes the file at its first retrace)
 
 [Path]
 PathExists=/run/koema-hw/quadro

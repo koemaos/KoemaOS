@@ -1,0 +1,32 @@
+/* The installer's window shows the page and nothing else: no address bar, menus or toolbars, however many tabs
+   there are (a new tab or a link that opens one must not bring them back). The title bar is Firefox's own tab
+   strip, dressed in the colours of the installer: it shows only the title of the page ("Instalar o KoemaOS",
+   without the name of the browser) and the window buttons. */
+#nav-bar, #PersonalToolbar, #toolbar-menubar, #sidebar-main, #tabbrowser-arrowscrollbox-periphery,
+#new-tab-button, #alltabs-button, #firefox-view-button, .tabs-newtab-button, #tab-scrolling-buttons,
+.tab-icon-stack, .tab-close-button, .tab-secondary-label, .tabbrowser-tab:not([selected]),
+#tabbrowser-tabs .tab-audio-button, .titlebar-spacer {
+  display: none !important;
+}
+#navigator-toolbox, #TabsToolbar, #titlebar {
+  background: #0B1E36 !important;
+  color: #D8E8F7 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#TabsToolbar { min-height: 38px !important; }
+#tabbrowser-tabs, #tabbrowser-arrowscrollbox { flex: 1 !important; }
+.tabbrowser-tab { flex: 1 !important; max-width: none !important; min-width: 0 !important; pointer-events: none !important; }
+.tab-background { background: none !important; border: 0 !important; box-shadow: none !important; outline: 0 !important; }
+#tabbrowser-tabs, #tabbrowser-arrowscrollbox, scrollbox { justify-content: center !important; }
+.tabbrowser-tab { justify-content: center !important; }
+.tab-stack, .tab-content { justify-content: center !important; padding: 0 !important; }
+.tab-label-container { flex: 0 1 auto !important; }
+.tab-label { color: #D8E8F7 !important; font-weight: 600 !important; font-size: 13px !important; opacity: 1 !important; }
+.titlebar-buttonbox-container .titlebar-button, .titlebar-buttonbox .titlebar-button {
+  color: #D8E8F7 !important;
+  fill: #D8E8F7 !important;
+  -moz-context-properties: fill, stroke !important;
+}
+.titlebar-buttonbox-container .titlebar-button:hover { background: rgba(216, 232, 247, 0.14) !important; }
+.titlebar-close:hover { background: #C0392B !important; color: #fff !important; fill: #fff !important; }

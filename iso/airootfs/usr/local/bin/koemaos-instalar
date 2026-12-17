@@ -1,14 +1,178 @@
-#!/bin/sh
-# Live image only: runs the installer in the terminal window of the "Instalar o KoemaOS" shortcut
-# and keeps the window open at the end, so an error is read and not lost with the window.
+#!/bin/bash
+# Live image only. The "Instalar o KoemaOS" shortcut and the command koemaos-instalar.
+#   koemaos-instalar            the graphical installer (the Web UI of Anaconda, in a window of its own);
+#                               if the page does not come up, the text one in a terminal window, saying why
+#   koemaos-instalar --texto    the text installer, in the terminal it runs in
+# The graphical one starts the way Fedora's liveinst does: the web service, the window and the installer
+# together (the window waits for the installer's configuration, see webui-desktop). The installer is asked
+# for the graphical interface by name: with console= on the kernel line it would start the text one.
+set -u
+
+SELF=/usr/local/bin/koemaos-instalar
 export LANG=pt_BR.UTF-8
-sudo anaconda --text --liveinst
-rc=$?
-echo
-if [ "$rc" -eq 0 ]; then
-    echo "Instalação terminada: reinicie o computador e tire o pendrive."
-else
-    echo "O instalador terminou com erro (código $rc). Veja a mensagem acima."
-fi
-printf 'Tecle Enter para fechar esta janela. '
-read -r _
+SUDO=sudo
+[ "$(id -u)" -ne 0 ] || SUDO=
+
+# an installer (graphical or text) is already running: nothing may be cleaned or started over it
+ha_instalador() {
+    pgrep -f '[a]naconda --(liveinst|text)' > /dev/null
+}
+
+# a message on the screen of the session (the notification service of the Koema Shell); prints its number
+avisar() {
+    gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+        --method org.freedesktop.Notifications.Notify "Instalar o KoemaOS" 0 koemaos-instalar "$1" "$2" '[]' '{}' "${3:-10000}" \
+        2> /dev/null | sed -n 's/^(uint32 \([0-9]*\),).*/\1/p'
+}
+
+fechar_aviso() {
+    [ -z "${1:-}" ] || gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+        --method org.freedesktop.Notifications.CloseNotification "$1" > /dev/null 2>&1
+    return 0
+}
+
+# --texto: keeps the window open at the end, so an error is read and not lost with the window
+texto() {
+    if ha_instalador; then
+        echo "O instalador já está aberto: use a janela dele, ou feche-o antes de abrir este."
+        printf 'Tecle Enter para fechar esta janela. '
+        read -r _
+        return 0
+    fi
+    if [ "${1:-}" = --motivo ] && [ -n "${2:-}" ]; then
+        echo "Não foi possível abrir o instalador gráfico: $2. Abrindo o instalador de texto."
+        echo
+    fi
+    $SUDO "$SELF" --limpar-fonte
+    $SUDO anaconda --text --liveinst
+    rc=$?
+    # the installer's D-Bus daemon and modules do not always leave with it: what is left goes
+    # (the brackets keep the pattern from matching the command line of sudo, which carries it)
+    $SUDO pkill -TERM -f '[p]yanaconda\.modules\.|[a]naconda/start-module|[a]naconda-bus\.conf' 2> /dev/null
+    echo
+    if [ "$rc" -eq 0 ]; then
+        echo "Instalação terminada: reinicie o computador e tire o pendrive."
+    else
+        echo "O instalador terminou com erro (código $rc). Veja a mensagem acima."
+    fi
+    printf 'Tecle Enter para fechar esta janela. '
+    read -r _
+}
+
+# --grafico-raiz (root, started by the shortcut through sudo): exit 0 when the installer ran and ended, 3 when
+# the page did not come up (the reason, one sentence, in /run/anaconda/motivo), the installer's status otherwise
+wd=
+an=
+# The mount of the installation source (the live image) that an installer killed hard leaves behind: the next
+# one would stop with "the mount point is already in use". --limpar-fonte (root) does only this.
+limpar_fonte() {
+    local m
+    for m in $(findmnt -rn -o TARGET | grep '^/run/install/sources/' | sort -r); do
+        umount "$m" 2> /dev/null
+    done
+    return 0
+}
+
+falha() { echo "$1" > /run/anaconda/motivo; exit 3; }
+
+# whatever the way out, nothing stays behind: the window, the installer, the web service. The installer
+# runs in a process group of its own (setsid): its D-Bus daemon and modules do not always leave with it
+parar() {
+    local _
+    trap - EXIT
+    [ -z "$wd" ] || kill "$wd" 2> /dev/null
+    if [ -n "$an" ]; then
+        kill -TERM -- "-$an" 2> /dev/null
+        for _ in $(seq 10); do
+            kill -0 -- "-$an" 2> /dev/null || break
+            sleep 0.5
+        done
+        kill -KILL -- "-$an" 2> /dev/null
+    fi
+    systemctl stop webui-cockpit-ws 2> /dev/null
+    rm -f /run/anaconda/webui_script.pid /run/anaconda/backend_ready /run/anaconda/anaconda.conf /run/anaconda/bus.address
+    limpar_fonte
+}
+
+grafico_raiz() {
+    local limite
+    mkdir -p /run/anaconda
+    # what a run that was cut short leaves: its flags and files (the new window must not read the old ones) and
+    # the mount of its source
+    rm -f /run/anaconda/backend_ready /run/anaconda/webui_script.pid /run/anaconda/motivo /run/anaconda/anaconda.conf /run/anaconda/bus.address
+    limpar_fonte
+    trap parar EXIT
+    trap 'exit 143' INT TERM HUP
+
+    # the pieces and the web service first, before the installer starts: nothing to undo if they fail
+    [ -f /usr/share/cockpit/anaconda-webui/index.html ] || falha "a página do instalador não está instalada"
+    [ -x /usr/libexec/anaconda/webui-desktop ] || falha "o programa que abre a janela não está instalado"
+    command -v firefox > /dev/null || falha "o Firefox não está instalado"
+    systemctl start webui-cockpit-ws || falha "o serviço da página do instalador não iniciou"
+    for _ in $(seq 30); do
+        (exec 3<> /dev/tcp/127.0.0.1/80) 2> /dev/null && break
+        sleep 0.5
+    done
+    (exec 3<> /dev/tcp/127.0.0.1/80) 2> /dev/null || falha "o serviço da página do instalador não respondeu"
+
+    # the window and the installer together; Anaconda reads the pid of the window to know when it closes
+    /usr/libexec/anaconda/webui-desktop > /tmp/webui-desktop.log 2>&1 &
+    wd=$!
+    echo -n "$wd" > /run/anaconda/webui_script.pid
+    setsid anaconda --liveinst --graphical < /dev/null > /tmp/anaconda-run.log 2>&1 &
+    an=$!
+
+    # the installer writes backend_ready when it can be used; before that, either one dying or the time
+    # running out is a failure the text installer can still answer
+    limite=$((SECONDS + 300))
+    until [ -e /run/anaconda/backend_ready ]; do
+        kill -0 "$wd" 2> /dev/null || falha "a janela do instalador não abriu"
+        kill -0 "$an" 2> /dev/null || falha "o instalador não chegou a iniciar"
+        [ "$SECONDS" -lt "$limite" ] || falha "o instalador não ficou pronto em 5 minutos"
+        sleep 0.5
+    done
+    wait "$an"
+}
+
+grafico() {
+    local aviso rc pid
+    # a second click before the window shows must not start a second installer
+    exec 8> "${XDG_RUNTIME_DIR:-/tmp}/koemaos-instalar.lock"
+    if ! flock -n 8 || ha_instalador; then
+        avisar "O instalador já está aberto" "Use a janela que já foi aberta." > /dev/null
+        return 0
+    fi
+    aviso=$(avisar "Abrindo o instalador…" "A janela abre em alguns segundos." 60000)
+
+    $SUDO "$SELF" --grafico-raiz &
+    pid=$!
+    while kill -0 "$pid" 2> /dev/null && [ ! -e /run/anaconda/backend_ready ]; do
+        sleep 0.5
+    done
+    fechar_aviso "$aviso"
+    wait "$pid"
+    rc=$?
+
+    case "$rc" in
+        0) ;;
+        3)
+            if command -v foot > /dev/null; then
+                exec foot --app-id=koemaos-instalar-texto --title="Instalar o KoemaOS (modo texto)" \
+                    --font=monospace:size=12 --window-size-chars=100x32 \
+                    -e "$SELF" --texto --motivo "$(cat /run/anaconda/motivo 2> /dev/null)"
+            fi
+            avisar "Não foi possível abrir o instalador" "$(cat /run/anaconda/motivo 2> /dev/null). Rode koemaos-instalar --texto num terminal." 0 > /dev/null
+            ;;
+        *)
+            avisar "O instalador terminou com erro" "Código $rc. O registro está em /tmp/anaconda.log." 0 > /dev/null
+            ;;
+    esac
+}
+
+case "${1:-}" in
+    "") grafico ;;
+    --texto) shift; texto "$@" ;;
+    --grafico-raiz) grafico_raiz ;;
+    --limpar-fonte) limpar_fonte ;;
+    *) echo "uso: koemaos-instalar [--texto]" >&2; exit 2 ;;
+esac

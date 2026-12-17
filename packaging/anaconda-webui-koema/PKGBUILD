@@ -1,0 +1,159 @@
+# Maintainer: Koema Project
+# The graphical installer of KoemaOS: the Web UI of Fedora's Anaconda (anaconda-webui, tag 90) served by
+# Cockpit and shown in Firefox. It talks to the installer's D-Bus modules (anaconda-koema), which has the
+# launcher pyanaconda/ui/webui.
+# The page is BUILT here, from the source in the release tarball (src/, the pkg/lib of Cockpit that
+# comes in it, po/ and package-lock.json; its ready-made dist/ is thrown away) and the node_modules the
+# project publishes beside it (anaconda-webui-node-90.tar.xz, the frozen dependencies). Both have a
+# fixed sum; esbuild is Arch's (0.28.2, the version package.json asks for); nothing is fetched while
+# it builds. Our changes to the page are the 000N-*.patch files. Fedora's own spec
+# rebuilds the page the same way.
+# What is ours and not upstream's: webui-desktop, cockpit-coproc-wrapper.sh and the service (Fedora's paths,
+# pkexec and nc replaced; cockpit-ws only on 127.0.0.1; no remote mode, no TLS proxy, no PIN login; the window
+# of the page has its own application id and the web service stops when it closes) and the profile of the
+# Firefox that shows the page (firefox-user.js, firefox-userChrome.css, firefox-xulstore.json).
+# The look of KoemaOS (0007-0011 and the koema-* files): the identity's colours over PatternFly's
+# variables, Inter (the installed font, inter-font), the logo and Biá, the slides of the installation and a cursor
+# effect (a dot and four corner brackets). The effects are written for KoemaOS in plain CSS and JavaScript,
+# with no library and no code of React Bits or gsap.
+# The time (0012): KoemaOS keeps it with systemd-timesyncd, so the page does not offer a list of servers for chrony,
+# which is not installed and whose missing file ended the installer.
+# License: the page is LGPL-2.1-or-later, with five files of Cockpit's pkg/lib that are GPL-3.0-or-later;
+# the npm libraries bundled in it are MIT, except source-map (BSD-3-Clause) and tslib (0BSD). The text of each
+# is installed under /usr/share/licenses (the list is runtime-npm-modules.txt, which build.js writes).
+pkgname=anaconda-webui-koema
+_webui=90
+pkgver=$_webui
+pkgrel=7
+pkgdesc='KoemaOS graphical installer: Anaconda Web UI 90 on Cockpit (local only), shown in Firefox'
+arch=(any)
+url='https://github.com/rhinstaller/anaconda-webui'
+license=('LGPL-2.1-or-later AND GPL-3.0-or-later AND MIT AND BSD-3-Clause AND 0BSD')
+depends=(cockpit cockpit-storaged anaconda-koema firefox util-linux bash systemd inter-font)
+makedepends=(nodejs esbuild)
+source=("anaconda-webui-$_webui.tar.xz::$url/releases/download/$_webui/anaconda-webui-$_webui.tar.xz"
+        "anaconda-webui-node-$_webui.tar.xz::$url/releases/download/$_webui/anaconda-webui-node-$_webui.tar.xz"
+        0001-sem-qr-e-forum-do-fedora-na-tela-final.patch
+        0002-titulo-e-nomes-do-koemaos-na-pagina.patch
+        0003-sem-reinstalar-o-fedora.patch
+        0004-relato-de-erro-pelo-endereco-do-koemaos.patch
+        0005-pergunta-de-sair-ao-fechar-a-janela.patch
+        0006-resumo-do-plano-e-confirmacao-na-revisao.patch
+        0007-identidade-visual-do-koemaos.patch
+        0008-bia-e-slides-nas-telas.patch
+        0009-efeito-do-cursor-na-pagina.patch
+        0010-apagado-e-encolhido-em-destaque-no-plano.patch
+        0011-traducoes-da-cara-do-koemaos.patch
+        0012-sem-servidores-ntp-do-chrony-e-calendario-no-idioma.patch
+        koema-alvo.js
+        koema-alvo-geometria.js
+        koema-visual.scss
+        koema-componentes.jsx
+        koema-storaged.css
+        koema-img-bia-ajuda.svg
+        koema-img-bia-ola.svg
+        koema-img-bia-padrao.svg
+        koema-img-bia-pronto.svg
+        koema-img-koema-configuracoes.svg
+        koema-img-koema-dispositivos.svg
+        koema-img-koema-instalador.svg
+        koema-img-koema-store.svg
+        koema-img-logo-horizontal-escuro.svg
+        webui-desktop
+        cockpit-coproc-wrapper.sh
+        webui-cockpit-ws.service
+        firefox-user.js
+        firefox-userChrome.css
+        firefox-xulstore.json)
+sha256sums=('35f5212124e460bb50e52b2c1128a148b93973ab75f89461a01199155287c627'
+            '48b3e6ef541f91368f62ee5915f8358d581596b3f8c6c917d18f399fc03ef435'
+            '92f52444dbf9fc4a230c0849406031bee9981a78359713c9d040ada07c123d44'
+            'b46dc554996c54687a7a69b5ac17c9a043a07f689a4b1c3af88bca529c287065'
+            '9496f6185272483ec5898fd6ba6d1040e2db33cd165d5c34c1f2740130370906'
+            '5dc75c5c9ff4d510e5f7a9e6d64a8f665dac5d1b3d964528364b3845d0f7920f'
+            '64df5beac8845e4a7ffeb1ee7758840da1ea4a93ef64b61e5c73486021644e6f'
+            '4105e6dc7b1ba3ff7ce3aecd5c19fe4d460183b1e7da3b5b85563a646dd13996'
+            '366acb19436bc09a5482c1a187141a0c93029d123ce5b0981c1fe365e9e310b0'
+            '6a6aab8240832e635e493660e0498fb543ccd00bb193d79666c9220c690b7f29'
+            'c79a2694a3503ec2319c71fe32cfdee01cda7f5101d9015698e205c0bacd188f'
+            '22dd5cd647c0e4b7de5443a8bea0eaa8a640e7b7e14625cef27c5c2d08a36e43'
+            'e141cf3ed7ec81768f50d4031a30dc6efcca7902f275b963356cf30e55b18f34'
+            'd91199166600c65cf7299e8e05ce9d267f9482d87cfcb02891c5831cf4de4be6'
+            '1c6f64e65a9f6eb7ca7bac63d93acc2cfe789ea95da08de6a87c0ef12a66f111'
+            'f3fc3b537a597ded191b76c6174c39b945bff93e04de19c3a8d1ae092e8d13fe'
+            'f33f5f1862a33110bbff5a550ecd30961d04a46bd96bc28201737bfae74d91ca'
+            'b7e8c489814559c752076d80535e7ffe775762fbdb851d84857a109f64b02396'
+            '3ee8147d13dddf3242154341419a1771c58392b94afec9f8b1595e66e5d68b33'
+            'd0faf4a205a1b9b1c88773bb5cd8d83be2026cbb883e81299186d852eff5c5a5'
+            'b4862ef26fda93f1e33c969b408d9bfda87bc8c5740b9055e2e5002e52cd42b7'
+            '1b8caa0a6b87b2cc708b24c695cfffc6703f81b014f002cb3a1ea3aa4dade320'
+            '6986e4a378e5544053ca08e1326fce7e95aec2bfca67aad2bd5eec7259ccc2ea'
+            '2455328a43ac6942783eaded98602bb5c4f3aa37746c5305b67c20160354be83'
+            '7d70efeef848b449a41ec2ee7aae42abd74e044c16f6f00bcb94c9df0196bbc6'
+            '35e43dcc16b28c5c634fe7efc6fcba34cc97c6653d7cf7551b01e41f0714f691'
+            '987456b66d17f04b3813886802a835ed2d583b9011b22d4dd65448c3db9fa358'
+            '8c1f0772bcb0f096c0492ccb1d1393b2b3e927952a99864e2e619cb956d49000'
+            'ab7dcc635450f1502d74ef51691ad57922f959b59c425cb465bc42f581064d86'
+            'ecf9bd00f0aef871998829c93bc6b932149f6418c36bc4cd640379d4ae505968'
+            '2a01f2c57331a8a24e0976198792ab66c4677baa671122d5ae0ea9eb8f0f14ae'
+            '73cda54424e471fd2e1b758826392ee2fdd952e29d015c9aa56684c9fe692fed'
+            '50c9dc9e2d4694a404c3e0ccc84f026ba65c5ff404e2bd9d47698d3e9a15e6a0'
+            '540d05d6e4c8e4dc37425d1d480864e4d707bd4181223704bfb2de9c5d0a3a49')
+noextract=("anaconda-webui-node-$_webui.tar.xz")
+backup=(etc/anaconda/cockpit/cockpit.conf)
+
+prepare() {
+  cd "$srcdir/anaconda-webui"
+  # the frozen node_modules, where build.js and the sass paths look for it (the folder of the project)
+  # GNU tar: the archive lists some files twice, the second time as a link to itself, which bsdtar fails on
+  tar -xf "$srcdir/anaconda-webui-node-$_webui.tar.xz"
+  # the files of the look of KoemaOS that are ours whole (the cursor effect, the identity's stylesheet, the
+  # slides and Biá), where the patches import them from
+  install -Dm644 -t src/koema "$srcdir"/koema-alvo.js "$srcdir"/koema-alvo-geometria.js "$srcdir"/koema-visual.scss "$srcdir"/koema-componentes.jsx
+  # each patch must apply as it is: no fuzz, no offset, no reject (patch leaves a .orig for the last two)
+  for p in "$srcdir"/00*.patch; do patch -Np1 -F0 -i "$p"; done
+  ! find . -path ./node_modules -prune -o \( -name '*.rej' -o -name '*.orig' \) -print | grep -q .
+}
+
+build() {
+  cd "$srcdir/anaconda-webui"
+  # the page of the release is thrown away and built again. esbuild is Arch's, found by NODE_PATH (it
+  # is not in node_modules); production minifies and compresses
+  rm -rf dist
+  NODE_ENV=production NODE_PATH=/usr/lib/node_modules node build.js
+}
+
+package() {
+  cd "$srcdir/anaconda-webui"
+
+  # the page (cockpit finds it as /cockpit/@localhost/anaconda-webui/), without the source maps
+  install -d "$pkgdir/usr/share/cockpit/anaconda-webui"
+  cp -r dist/* "$pkgdir/usr/share/cockpit/anaconda-webui/"
+  find "$pkgdir/usr/share/cockpit/anaconda-webui" -name '*.map' -delete
+  # the drawings of the identity (koema-identidade): the logo, the installer's icon (also the favicon),
+  # Biá and the icons of the slides. The page fetches nothing from outside: these are its own files
+  for f in "$srcdir"/koema-img-*.svg; do
+    install -Dm644 "$f" "$pkgdir/usr/share/cockpit/anaconda-webui/koema/${f##*/koema-img-}"
+  done
+
+  # the profile of the Firefox that shows it: webui-desktop copies it to a throwaway folder at every start
+  install -Dm644 "$srcdir/firefox-user.js" "$pkgdir/usr/share/anaconda/firefox-theme/koemaos/user.js"
+  install -Dm644 "$srcdir/firefox-userChrome.css" "$pkgdir/usr/share/anaconda/firefox-theme/koemaos/chrome/userChrome.css"
+  install -Dm644 "$srcdir/firefox-xulstore.json" "$pkgdir/usr/share/anaconda/firefox-theme/koemaos/xulstore.json"
+
+  # the look of KoemaOS for the storage editor, which the installer shows in a frame: Cockpit serves the branding.css of
+  # the system's own id (koemaos) to every page it runs, after the page's stylesheet
+  install -Dm644 "$srcdir/koema-storaged.css" "$pkgdir/usr/share/cockpit/branding/koemaos/branding.css"
+
+  install -Dm755 "$srcdir/webui-desktop" "$pkgdir/usr/libexec/anaconda/webui-desktop"
+  install -Dm755 "$srcdir/cockpit-coproc-wrapper.sh" "$pkgdir/usr/libexec/anaconda/cockpit-coproc-wrapper.sh"
+  install -Dm644 "$srcdir/webui-cockpit-ws.service" "$pkgdir/usr/lib/systemd/system/webui-cockpit-ws.service"
+  install -Dm644 src/config/cockpit/cockpit.conf "$pkgdir/etc/anaconda/cockpit/cockpit.conf"
+
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  while read -r name _; do
+    for f in node_modules/$name/LICENSE*; do
+      install -Dm644 "$f" "$pkgdir/usr/share/licenses/$pkgname/npm/$name/${f##*/}"
+    done
+  done < runtime-npm-modules.txt
+}

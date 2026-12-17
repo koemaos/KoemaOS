@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=Koema
-Comment=koemaWM, the Koema window manager and its Koema Shell
-Exec=koemawm --real-session
-Type=Application
-DesktopNames=Koema

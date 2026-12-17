@@ -18,7 +18,10 @@ set -e
 blocked=nvidia,nvidia_modeset,nvidia_uvm,nvidia_drm,nouveau,nova_core,nova_drm
 
 entries() { # the entries of 10_linux with these kernel options added
-    GRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX} $1" GRUB_DISABLE_RECOVERY=true GRUB_DISABLE_SUBMENU=true \
+    # GRUB_CMDLINE_LINUX_DEFAULT is where the normal entry gets `quiet splash` (the boot animation), and
+    # plymouth.enable=0 keeps plymouthd from even starting: the safe video and the trial boot (the two the
+    # automatic way back uses) start with the messages on the screen, whatever the normal entry does
+    GRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX} $1" GRUB_CMDLINE_LINUX_DEFAULT= GRUB_DISABLE_RECOVERY=true GRUB_DISABLE_SUBMENU=true \
         /etc/grub.d/10_linux 2>/dev/null
 }
 # 10_linux's titles follow the language of whoever runs grub-mkconfig: the kernel's name is taken
@@ -29,10 +32,14 @@ renamed() { # title, id prefix
 }
 first_id() { sed -n "s/^menuentry .* '\($1-[^']*\)'.*/\1/p" | head -n 1; }
 
-# the mark goes to the kernel's command line as GRUB has it when the entry starts
-safe=$(entries "module_blacklist=${blocked} koema.video=seguro koema.motivo=KOEMA_HW_MARK" |
+# the mark goes to the kernel's command line as GRUB has it when the entry starts. vga=791 (VESA
+# 1024x768, 16 bits) is for BIOS machines: there nobody hands the kernel a framebuffer, and with every
+# video driver blocked simpledrm would have nothing to take over (no screen at all). GRUB's own BIOS
+# loader sets the mode before the kernel starts; on UEFI the parameter does nothing. A firmware without
+# that mode only loses what it lost before: the kernel asks for a key (30 s) and goes on in text mode
+safe=$(entries "plymouth.enable=0 module_blacklist=${blocked} vga=791 koema.video=seguro koema.motivo=KOEMA_HW_MARK" |
     renamed "KoemaOS: vídeo seguro" koema-video-seguro | sed 's/KOEMA_HW_MARK/${koema_hw}/')
-trial=$(entries "" | renamed "KoemaOS: teste do driver" koema-teste |
+trial=$(entries "plymouth.enable=0" | renamed "KoemaOS: teste do driver" koema-teste |
     sed 's/^\(menuentry .*{\)$/\1\n\tset koema_hw=tentado\n\tsave_env koema_hw/')
 [ -n "$safe" ] || exit 0
 

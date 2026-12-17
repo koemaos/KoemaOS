@@ -1,0 +1,74 @@
+#!/bin/sh
+# KoemaOS: a menu entry for each other Linux whose root is a btrfs SUBVOLUME (the usual layout of
+# CachyOS, openSUSE and Fedora installs). os-prober reads only the top level of a btrfs, where such a
+# system has no etc and no boot, so it never lists them. For every btrfs that is not this system's, the
+# top level is mounted read only, and each subvolume of its first level that has boot/grub/grub.cfg
+# gets an entry that opens that system's own menu (search --fs-uuid + configfile).
+# Nothing from the other system is run: its os-release is read as text. Prints nothing, and exits 0,
+# when there is nothing to list or the user turned os-prober off.
+# The part that writes the entries (`entries`) is separate from the part that mounts, so a test can
+# feed it a directory standing in for the top level.
+
+mnt=
+cleanup() { # whatever is mounted by now is unmounted, so grub-mkconfig leaves nothing behind
+    [ -n "$mnt" ] || return 0
+    umount "$mnt" 2>/dev/null || umount -l "$mnt" 2>/dev/null
+    rmdir "$mnt" 2>/dev/null
+    mnt=
+}
+
+os_name() { # the PRETTY_NAME of a system's tree, read as text and cleaned for a GRUB title
+    for f in "$1/etc/os-release" "$1/usr/lib/os-release"; do
+        [ -f "$f" ] || continue
+        sed -n 's/^PRETTY_NAME=//p' "$f" 2>/dev/null | head -n 1 |
+            sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/" | tr -d "'\\\\\000-\037"
+        return 0
+    done
+}
+
+# entries TOP DEV UUID KNOWN: TOP is the top level of the btrfs, KNOWN the output of os-prober
+entries() {
+    top=$1 dev=$2 uuid=$3 known=$4
+    for cfg in "$top"/*/boot/grub/grub.cfg; do
+        [ -f "$cfg" ] || continue
+        sv=${cfg#"$top"/}
+        sv=${sv%%/*}
+        [ -L "$top/$sv" ] && continue
+        # quotes, backslash, $ and backtick cannot be written safely in a GRUB script: skip those
+        case $sv in *[!A-Za-z0-9@._+\ -]*) continue ;; esac
+        # a system os-prober already listed is not listed twice
+        printf '%s\n' "$known" | awk -v k="$dev@/$sv:" 'index($0, k) == 1 { f = 1 } END { exit !f }' && continue
+        name=$(os_name "$top/$sv")
+        [ -n "$name" ] || name=$sv
+        id=$(printf '%s' "$sv" | tr -c 'A-Za-z0-9_@.-' '_')
+        cat <<EOT
+menuentry '$name (on $dev, subvolume $sv)' --class os \$menuentry_id_option 'koema-outro-linux-$uuid-$id' {
+  search --no-floppy --fs-uuid --set=root $uuid
+  configfile "/$sv/boot/grub/grub.cfg"
+}
+EOT
+    done
+}
+
+main() {
+    [ "${GRUB_DISABLE_OS_PROBER:-}" = true ] && return 0
+    trap cleanup EXIT
+    trap 'exit 1' HUP INT TERM
+    self=$(findmnt -no UUID / 2>/dev/null)
+    known=$(os-prober 2>/dev/null)
+    seen=" $self "
+    for dev in $(lsblk -rnpo NAME,FSTYPE 2>/dev/null | awk '$2 == "btrfs" { print $1 }'); do
+        uuid=$(blkid -s UUID -o value "$dev" 2>/dev/null)
+        case $uuid in "" | *[!0-9A-Fa-f-]*) continue ;; esac
+        case $seen in *" $uuid "*) continue ;; esac # the own system's btrfs, or one more device of a seen one
+        seen="$seen$uuid "
+        mnt=$(mktemp -d) || continue
+        if mount -t btrfs -o ro,nodev,nosuid,noexec,subvolid=5 "$dev" "$mnt" 2>/dev/null; then
+            entries "$mnt" "$dev" "$uuid" "$known"
+        fi
+        cleanup
+    done
+    return 0
+}
+
+[ -n "${KOEMA_OUTRO_LINUX_TESTE:-}" ] || main

@@ -1,0 +1,589 @@
+diff --git a/pyanaconda/modules/storage/plan.py b/pyanaconda/modules/storage/plan.py
+new file mode 100644
+index 0000000..ed474c2
+--- /dev/null
++++ b/pyanaconda/modules/storage/plan.py
+@@ -0,0 +1,193 @@
++#
++# What an installation does to the disks: erased, shrunk, created, left as it is, and whether Secure Boot
++# is on. (GPL-3.0-or-later)
++#
++# The text interface and the web page of the installer both ask the Storage module for this plan, so the
++# rule is made in one place: this file reads the storage model, the interfaces only write the words.
++# The functions take the "views" of the storage the device tree module offers (get_device_data,
++# get_format_data, get_actions), so they can be tried with stand-ins.
++#
++import glob
++import os
++
++from blivet.size import Size
++
++from pyanaconda.core import koemaos_efi
++from pyanaconda.modules.common.errors.storage import UnknownDeviceError
++
++__all__ = [
++    "build_plan",
++    "device_info",
++    "disk_has_data",
++    "group_plan",
++    "plan_actions",
++    "secure_boot_enabled",
++]
++
++EFI_MOUNT_POINT = "/boot/efi"
++
++
++def disk_has_data(children, format_type):
++    """Does a disk hold something a person could miss?
++
++    A partition, or a file system (or RAID, LVM, LUKS...) on the whole disk. An empty disk, or
++    one with only an empty partition table, has no data.
++
++    :param children: the names of the devices on the disk
++    :param format_type: the type of the format of the disk, "" if none
++    """
++    return bool(children) or format_type not in ("", None, "disklabel")
++
++
++def device_info(device_data, format_data):
++    """What the plan says about one device, as plain values (they go to the interfaces as JSON).
++
++    :param device_data: a DeviceData
++    :param format_data: the DeviceFormatData of the same device
++    :return: {"name", "type" (the file system, "?" if unknown), "size" (bytes), "size_text" ("20 GiB"),
++              and, if the device has them, "label" and "mount_point"}
++    """
++    info = {
++        "name": device_data.name,
++        "type": format_data.type or "?",
++        "size": int(device_data.size),
++        "size_text": Size(device_data.size).human_readable(),
++    }
++
++    if format_data.attrs.get("label"):
++        info["label"] = format_data.attrs["label"]
++
++    if format_data.attrs.get("mount-point"):
++        info["mount_point"] = format_data.attrs["mount-point"]
++
++    return info
++
++
++def _describe(view, name):
++    return device_info(view.get_device_data(name), view.get_format_data(name))
++
++
++def devices_on(view, disks):
++    """What is on the disks now, as {device name: info}, in disk order.
++
++    The partitions, and a disk that has a file system (or RAID, LVM, LUKS...) on the whole disk.
++
++    :param view: the device tree view of the current storage
++    :param disks: the names of the disks
++    """
++    found = {}
++
++    for disk in disks:
++        children = list(view.get_device_data(disk).children)
++
++        if disk_has_data([], view.get_format_data(disk).type):
++            found[disk] = _describe(view, disk)
++
++        for child in children:
++            name = view.get_device_data(child).name
++            found[name] = _describe(view, name)
++
++    return found
++
++
++def plan_actions(actions):
++    """The actions blivet planned, as (type, object, device name), e.g. ("destroy", "device", "vda2").
++
++    :param actions: DeviceActionData objects
++    """
++    # the volume and the subvolumes of a Btrfs are not told apart from its partition
++    return [(a.action_type, a.object_type, a.device_name) for a in actions
++            if not (a.object_type == "device" and a.object_description.startswith("btrfs "))]
++
++
++def group_plan(actions, before, after):
++    """Sort the devices into what the plan erases, shrinks, creates and leaves as it is.
++
++    :param actions: the planned actions, as (type, object, device name) with the types of blivet
++                    ("create", "destroy", "resize") and the objects "device" and "format"
++    :param before: {device name: info} of what is on the disks now
++    :param after: {device name: info} of the devices the plan creates or shrinks
++    :return: {"erased", "shrunk", "created", "encrypted", "kept"}, each a list of device names
++    """
++    erased = [n for n in dict.fromkeys(n for t, _o, n in actions if t == "destroy") if n in before]
++    shrunk = [n for n in dict.fromkeys(n for t, _o, n in actions if t == "resize") if n in before]
++    created = list(dict.fromkeys(n for t, o, n in actions if t == "create" and o == "device"))
++
++    return {
++        "erased": erased,
++        "shrunk": shrunk,
++        "created": created,
++        # a LUKS device is made as "name (luks, size)" and holds the file systems under "luks-name"
++        "encrypted": [n for n in created if after.get(n, {}).get("type") == "luks"],
++        "kept": [n for n in before if n not in erased and n not in shrunk],
++    }
++
++
++def secure_boot_enabled(efivars="/sys/firmware/efi/efivars"):
++    """Is Secure Boot on?
++
++    The EFI variable SecureBoot is 4 bytes of attributes and then one byte, 1 when it is on. No
++    variable (BIOS, or a firmware without Secure Boot) means off.
++
++    :param efivars: the folder of the EFI variables
++    """
++    for path in glob.glob(os.path.join(efivars, "SecureBoot-*")):
++        try:
++            with open(path, "rb") as variable:
++                data = variable.read()
++        except OSError:
++            continue
++
++        return len(data) >= 5 and data[4] == 1
++
++    return False
++
++
++def build_plan(current, planned, disks, efivars="/sys/firmware/efi/efivars"):
++    """The whole plan of an installation.
++
++    :param current: the device tree view of the storage as it is on the disks
++    :param planned: the device tree view of the storage the partitioning makes
++    :param disks: the names of the selected disks
++    :param efivars: the folder of the EFI variables
++    :return: a dictionary of plain values: "before" and "after" ({device name: info}), "actions",
++             the groups of group_plan, "kept_esp" (the EFI partition that stays and only gets a
++             folder, or None), "efi_dir" (the folder it gets, as far as the plan knows: the text
++             interface also looks for another KoemaOS in that partition) and "secure_boot"
++    """
++    before = devices_on(current, disks)
++    actions = plan_actions(planned.get_actions())
++
++    # the devices the plan makes or shrinks (the destroyed ones are not in the planned tree)
++    after = {}
++
++    for name in dict.fromkeys(name for _type, _object, name in actions):
++        try:
++            after[name] = _describe(planned, name)
++        except UnknownDeviceError:
++            continue
++
++    # an EFI partition that stays: the installer only adds its folder to it
++    destroyed = {n for t, _o, n in actions if t == "destroy"}
++    kept_esp = None
++
++    for name in before:
++        if name in after or name in destroyed:
++            continue
++
++        try:
++            if planned.get_format_data(name).attrs.get("mount-point") == EFI_MOUNT_POINT:
++                kept_esp = name
++        except UnknownDeviceError:
++            continue
++
++    plan = {
++        "before": before,
++        "after": after,
++        "actions": [list(a) for a in actions],
++        "kept_esp": kept_esp,
++        "efi_dir": koemaos_efi.BASE,
++        "secure_boot": secure_boot_enabled(efivars),
++    }
++    plan.update(group_plan(actions, before, after))
++    return plan
+diff --git a/pyanaconda/modules/storage/storage.py b/pyanaconda/modules/storage/storage.py
+index 8638a7b..97169bc 100644
+--- a/pyanaconda/modules/storage/storage.py
++++ b/pyanaconda/modules/storage/storage.py
+@@ -17,6 +17,8 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
++import json
++
+ from blivet import __version__ as blivet_version
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+@@ -25,13 +27,17 @@ from pyanaconda.core.signal import Signal
+ from pyanaconda.modules.common.base import KickstartService
+ from pyanaconda.modules.common.constants.services import STORAGE
+ from pyanaconda.modules.common.containers import TaskContainer
+-from pyanaconda.modules.common.errors.storage import InvalidStorageError
++from pyanaconda.modules.common.errors.storage import (
++    InvalidStorageError,
++    UnavailableStorageError,
++)
+ from pyanaconda.modules.common.structures.requirement import Requirement
+ from pyanaconda.modules.common.submodule_manager import SubmoduleManager
+ from pyanaconda.modules.storage.bootloader import BootloaderModule
+ from pyanaconda.modules.storage.checker import StorageCheckerModule
+ from pyanaconda.modules.storage.dasd import DASDModule
+ from pyanaconda.modules.storage.devicetree import DeviceTreeModule, create_storage
++from pyanaconda.modules.storage.devicetree.viewer import DeviceTreeViewer
+ from pyanaconda.modules.storage.disk_initialization import DiskInitializationModule
+ from pyanaconda.modules.storage.disk_selection import DiskSelectionModule
+ from pyanaconda.modules.storage.fcoe import FCOEModule
+@@ -46,6 +52,7 @@ from pyanaconda.modules.storage.nvme import NVMEModule
+ from pyanaconda.modules.storage.partitioning.constants import PartitioningMethod
+ from pyanaconda.modules.storage.partitioning.factory import PartitioningFactory
+ from pyanaconda.modules.storage.partitioning.validate import StorageValidateTask
++from pyanaconda.modules.storage.plan import build_plan
+ from pyanaconda.modules.storage.platform import platform
+ from pyanaconda.modules.storage.reset import ScanDevicesTask
+ from pyanaconda.modules.storage.snapshot import SnapshotModule
+@@ -60,6 +67,17 @@ from pyanaconda.modules.storage.zfcp import ZFCPModule
+ log = get_module_logger(__name__)
+ 
+ 
++class _StorageView(DeviceTreeViewer):
++    """A view of one storage model, to read its devices and planned actions."""
++
++    def __init__(self, storage):
++        self._storage = storage
++
++    @property
++    def storage(self):
++        return self._storage
++
++
+ class StorageService(KickstartService):
+     """The Storage service."""
+ 
+@@ -330,6 +348,25 @@ class StorageService(KickstartService):
+         """The applied partitioning."""
+         return self._applied_partitioning
+ 
++    def get_koema_plan(self):
++        """What the applied partitioning does to the selected disks (Koema).
++
++        Both interfaces of the installer show this before the disks are touched; see
++        pyanaconda.modules.storage.plan for what it holds.
++
++        :return: the plan as JSON text
++        :raise: UnavailableStorageError if no partitioning is applied
++        """
++        if not self._applied_partitioning:
++            raise UnavailableStorageError("No partitioning is applied.")
++
++        plan = build_plan(
++            _StorageView(self._current_storage),
++            _StorageView(self._applied_partitioning.storage),
++            self._disk_selection_module.selected_disks,
++        )
++        return json.dumps(plan)
++
+     def _set_applied_partitioning(self, module):
+         """Set the applied partitioning.
+ 
+diff --git a/pyanaconda/modules/storage/storage_interface.py b/pyanaconda/modules/storage/storage_interface.py
+index 7222849..1a49ad0 100644
+--- a/pyanaconda/modules/storage/storage_interface.py
++++ b/pyanaconda/modules/storage/storage_interface.py
+@@ -123,6 +123,18 @@ class StorageInterface(KickstartModuleInterface):
+ 
+         return PartitioningContainer.to_object_path(partitioning)
+ 
++    def GetKoemaPlan(self) -> Str:
++        """What the applied partitioning does to the selected disks (Koema).
++
++        The text is JSON: "before" and "after" (the devices as they are now and as the plan
++        makes them), "erased", "shrunk", "created", "encrypted" and "kept" (lists of device
++        names), "actions", "kept_esp", "efi_dir" and "secure_boot". See pyanaconda/modules/storage/plan.py.
++
++        :return: the plan as JSON text
++        :raise: UnavailableStorageError if no partitioning is applied
++        """
++        return self.implementation.get_koema_plan()
++
+     @emits_properties_changed
+     def ResetPartitioning(self):
+         """Reset the scheduled partitioning.
+diff --git a/pyanaconda/ui/lib/storage.py b/pyanaconda/ui/lib/storage.py
+index e31dd52..fea308d 100644
+--- a/pyanaconda/ui/lib/storage.py
++++ b/pyanaconda/ui/lib/storage.py
+@@ -15,9 +15,8 @@
+ # License and may only be used or replicated with the express permission of
+ # Red Hat, Inc.
+ #
+-import glob
++import json
+ import locale
+-import os
+ import re
+ 
+ from blivet.size import Size
+@@ -53,60 +52,44 @@ from pyanaconda.modules.common.structures.storage import (
+ )
+ from pyanaconda.modules.common.structures.validation import ValidationReport
+ from pyanaconda.modules.common.task import sync_run_task
++from pyanaconda.modules.storage.plan import device_info, plan_actions
+ 
+ log = get_module_logger(__name__)
+ 
+ 
+-def disk_has_data(children, format_type):
+-    """Koema: does a disk hold something a person could miss? (GPL-3.0-or-later)
++def get_plan():
++    """Koema: what the installation does to the disks, from the Storage module. (GPL-3.0-or-later)
+ 
+-    A partition, or a file system (or RAID, LVM, LUKS...) on the whole disk. An empty disk, or
+-    one with only an empty partition table, has no data.
++    The module makes the plan (pyanaconda/modules/storage/plan.py), this and the web page only
++    write it down. Call it once a partitioning is applied.
+ 
+-    :param children: the names of the devices on the disk
+-    :param format_type: the type of the format of the disk, "" if none
++    :return: a dictionary, see build_plan
+     """
+-    return bool(children) or format_type not in ("", None, "disklabel")
++    return json.loads(STORAGE.get_proxy().GetKoemaPlan())
+ 
+ 
+-def describe_device(device_tree, name):
++def describe_item(info):
+     """Koema: one line about a device, as "name (file system, size, label, mount point)".
+ 
+-    :param device_tree: the proxy of a device tree
+-    :param name: the name of the device
++    :param info: the "info" of a device in the plan
+     """
+-    data = DeviceData.from_structure(device_tree.GetDeviceData(name))
+-    fmt = DeviceFormatData.from_structure(device_tree.GetFormatData(name))
+-    what = [fmt.type or "?", Size(data.size).human_readable()]
+-    if fmt.attrs.get("label"):
+-        what.append('"%s"' % fmt.attrs["label"])
+-    if fmt.attrs.get("mount-point"):
+-        what.append(fmt.attrs["mount-point"])
+-    return "%s (%s)" % (name, ", ".join(what))
++    what = [info["type"], info["size_text"]]
++    if info.get("label"):
++        what.append('"%s"' % info["label"])
++    if info.get("mount_point"):
++        what.append(info["mount_point"])
++    return "%s (%s)" % (info["name"], ", ".join(what))
+ 
+ 
+-def describe_devices(device_tree, disks):
+-    """Koema: what is on the disks now, as {device name: description}, in disk order.
+-
+-    The partitions, and a disk that has a file system (or RAID, LVM, LUKS...) on the whole disk.
++def describe_device(device_tree, name):
++    """Koema: describe_item of a device of a device tree proxy.
+ 
+-    :param device_tree: the proxy of the device tree
+-    :param disks: the names of the disks
++    :param device_tree: the proxy of a device tree
++    :param name: the name of the device
+     """
+-    found = {}
+-
+-    for disk in disks:
+-        children = list(DeviceData.from_structure(device_tree.GetDeviceData(disk)).children)
+-        format_type = DeviceFormatData.from_structure(device_tree.GetFormatData(disk)).type
+-
+-        if disk_has_data([], format_type):
+-            found[disk] = describe_device(device_tree, disk)
+-
+-        for child in children:
+-            name = DeviceData.from_structure(device_tree.GetDeviceData(child)).name
+-            found[name] = describe_device(device_tree, name)
+-
+-    return found
++    return describe_item(device_info(
++        DeviceData.from_structure(device_tree.GetDeviceData(name)),
++        DeviceFormatData.from_structure(device_tree.GetFormatData(name))))
+ 
+ 
+ def get_plan_actions(device_tree):
+@@ -114,38 +97,30 @@ def get_plan_actions(device_tree):
+ 
+     :param device_tree: the proxy of the device tree of a partitioning
+     """
+-    actions = map(DeviceActionData.from_structure, device_tree.GetActions())
++    return plan_actions(map(DeviceActionData.from_structure, device_tree.GetActions()))
+ 
+-    # the volume and the subvolumes of a Btrfs are not told apart from its partition
+-    return [(a.action_type, a.object_type, a.device_name) for a in actions
+-            if not (a.object_type == "device" and a.object_description.startswith("btrfs "))]
+ 
+-
+-def summarize_plan(actions, before, after):
++def summarize_plan(plan, before, after):
+     """Koema: the text that says what the installation will do to the disks. (GPL-3.0-or-later)
+ 
+-    A pure function, so the text can be tested: the groups are what is erased, shrunk, created and
+-    left as it is.
++    A pure function, so the text can be tested: the groups (what is erased, shrunk, created and
++    left as it is) come from the plan, this only gives them words.
+ 
+-    :param actions: the planned actions, as (type, object, device name) with the types of blivet
+-                    ("create", "destroy", "resize") and the objects "device" and "format"
++    :param plan: the plan of the Storage module: "erased", "shrunk", "created", "encrypted" and
++                 "kept" are lists of device names
+     :param before: {device name: description} of what is on the disks now
+     :param after: {device name: description} of the devices the plan creates or shrinks
+     :return: the text
+     """
+-    erased = [n for n in dict.fromkeys(n for t, _o, n in actions if t == "destroy") if n in before]
+-    shrunk = [n for n in dict.fromkeys(n for t, _o, n in actions if t == "resize") if n in before]
+-    created = list(dict.fromkeys(n for t, o, n in actions if t == "create" and o == "device"))
+-
+     groups = [
+-        (_("Will be erased:"), [before[n] for n in erased]),
+-        (_("Will be shrunk:"), ["%s -> %s" % (before[n], after.get(n, "?")) for n in shrunk]),
+-        (_("Will be created:"), [after.get(n, n) for n in created]),
+-        (_("Stays as it is:"), [d for n, d in before.items() if n not in erased and n not in shrunk]),
++        (_("Will be erased:"), [before[n] for n in plan["erased"]]),
++        (_("Will be shrunk:"), ["%s -> %s" % (before[n], after.get(n, "?")) for n in plan["shrunk"]]),
++        (_("Will be created:"), [after.get(n, n) for n in plan["created"]]),
++        (_("Stays as it is:"), [before[n] for n in plan["kept"]]),
+     ]
+ 
+     # Koema: a LUKS device is made of "name (luks, size)" and holds the file systems under "luks-name"
+-    encrypted = [after[n] for n in created if after.get(n, "").startswith("%s (luks," % n)]
++    encrypted = [after[n] for n in plan["encrypted"]]
+     if encrypted:
+         groups.insert(3, (_("Will be encrypted (the passphrase is asked at every boot):"), encrypted))
+ 
+@@ -155,7 +130,7 @@ def summarize_plan(actions, before, after):
+         lines.extend(["", title])
+         lines.extend("  " + item for item in items or [_("(nothing)")])
+ 
+-    if shrunk:
++    if plan["shrunk"]:
+         lines.extend(["", _("After the installation, Windows checks the shrunk disk (chkdsk) the first "
+                             "time it starts: that is normal, let it finish.")])
+ 
+@@ -173,26 +148,6 @@ def passphrase_is_ascii(passphrase):
+     return all(0x20 <= ord(char) < 0x7f for char in passphrase)
+ 
+ 
+-def secure_boot_enabled(efivars="/sys/firmware/efi/efivars"):
+-    """Koema: is Secure Boot on? (GPL-3.0-or-later)
+-
+-    The EFI variable SecureBoot is 4 bytes of attributes and then one byte, 1 when it is on. No
+-    variable (BIOS, or a firmware without Secure Boot) means off.
+-
+-    :param efivars: the folder of the EFI variables
+-    """
+-    for path in glob.glob(os.path.join(efivars, "SecureBoot-*")):
+-        try:
+-            with open(path, "rb") as variable:
+-                data = variable.read()
+-        except OSError:
+-            continue
+-
+-        return len(data) >= 5 and data[4] == 1
+-
+-    return False
+-
+-
+ def create_partitioning(partitioning_method):
+     """Create a partitioning.
+ 
+diff --git a/pyanaconda/ui/tui/spokes/storage.py b/pyanaconda/ui/tui/spokes/storage.py
+index 8b08345..edbe85e 100644
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -73,13 +73,13 @@ from pyanaconda.ui.lib.storage import (
+     create_partitioning,
+     filter_disks_by_names,
+     describe_device,
+-    describe_devices,
++    describe_item,
+     find_partitioning,
+     get_disks_summary,
++    get_plan,
+     get_plan_actions,
+     is_passphrase_required,
+     passphrase_is_ascii,
+-    secure_boot_enabled,
+     summarize_plan,
+     reset_storage,
+     set_required_passphrase,
+@@ -397,9 +397,6 @@ class StorageSpoke(NormalTUISpoke):
+                     # Koema: the passphrase of an encrypted disk, before the plan is made
+                     self.run_passphrase_dialog()
+ 
+-                    # Koema: what is on the disks now, to tell what the plan does to it
+-                    before = describe_devices(self._device_tree, self._selected_disks)
+-
+                     # Koema: an MBR disk with no slot left for the new partitions
+                     problem = self._mbr_refusal()
+                     if problem:
+@@ -421,7 +418,7 @@ class StorageSpoke(NormalTUISpoke):
+                         return InputState.PROCESSED_AND_REDRAW
+ 
+                     # Koema: nothing is erased or shrunk without an explicit yes.
+-                    if not self.errors and not self._confirm_plan(before):
++                    if not self.errors and not self._confirm_plan():
+                         self._storage_module.ResetPartitioning()
+                         self.errors = [_("Nothing was erased. Choose the disk again to go on.")]
+                         return InputState.PROCESSED_AND_REDRAW
+@@ -556,33 +553,15 @@ class StorageSpoke(NormalTUISpoke):
+             log.warning("Could not look for a KoemaOS in the EFI partition: %s", e)
+             return koemaos_efi.BASE, []
+ 
+-    def _confirm_plan(self, before):
+-        """Koema: show what the installation does to the disks and ask before it does it.
+-
+-        :param before: what was on the disks before the plan, from describe_devices
+-        """
++    def _confirm_plan(self):
++        """Koema: show what the installation does to the disks and ask before it does it."""
++        # the Storage module makes the plan (the web page shows the same one)
++        plan = get_plan()
++        actions = [tuple(action) for action in plan["actions"]]
++        before = {name: describe_item(info) for name, info in plan["before"].items()}
++        after = {name: describe_item(info) for name, info in plan["after"].items()}
+         tree = STORAGE.get_proxy(self._partitioning.GetDeviceTree())
+-        actions = get_plan_actions(tree)
+-
+-        # the devices the plan makes or shrinks (the destroyed ones are not in the planned tree)
+-        after = {}
+-        for name in {name for _type, _object, name in actions}:
+-            try:
+-                after[name] = describe_device(tree, name)
+-            except DBusError:
+-                continue
+-
+-        # an EFI partition that stays: the installer only adds its folder to it
+-        kept_esp = None
+-        for name in before:
+-            if name in after or any(t == "destroy" and n == name for t, _o, n in actions):
+-                continue
+-            try:
+-                if DeviceFormatData.from_structure(
+-                        tree.GetFormatData(name)).attrs.get("mount-point") == "/boot/efi":
+-                    kept_esp = name
+-            except DBusError:
+-                continue
++        kept_esp = plan["kept_esp"]
+ 
+         # a KoemaOS already in that EFI partition (or its entry in the firmware) stays: this one gets
+         # the next free folder
+@@ -593,7 +572,7 @@ class StorageSpoke(NormalTUISpoke):
+             before[kept_esp] += " " + _("(the EFI partition is used as it is: only the "
+                                         "folder EFI/%s is added)") % efi_dir
+ 
+-        text = summarize_plan(actions, before, after)
++        text = summarize_plan(plan, before, after)
+ 
+         if self._other_esp:
+             disk, partition = self._other_esp
+@@ -613,7 +592,7 @@ class StorageSpoke(NormalTUISpoke):
+         if note:
+             text += "\n\n" + note
+ 
+-        if secure_boot_enabled():
++        if plan["secure_boot"]:
+             text += "\n\n" + _("WARNING: Secure Boot is on in the firmware (the motherboard's setup) "
+                                 "of this computer. KoemaOS's boot loader is not signed yet, so while "
+                                 "Secure Boot stays on the computer will not start KoemaOS. Turn it off "

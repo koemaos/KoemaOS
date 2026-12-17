@@ -2,8 +2,9 @@
 # The installer of KoemaOS: Fedora 45's Anaconda (anaconda-45.30, commit 9be834b, the fedora-45
 # branch it is built from) WITHOUT pykickstart (ADR docs/adr/0009-instalador-sem-pykickstart.md:
 # pykickstart is GPL-2.0-only, so with it the installer could not be GPL-3.0-or-later).
-# What it installs: the backend (pyanaconda, the D-Bus modules, the `anaconda` entry point)
-# and the text interface (TUI). Not here: the GTK UI, the Web UI, the Subscription module, the
+# What it installs: the backend (pyanaconda, the D-Bus modules, the `anaconda` entry point),
+# the text interface (TUI) and the launcher of the Web UI (pyanaconda/ui/webui; the page itself is the
+# package anaconda-webui-koema, ADR 0014). Not here: the GTK UI, the Subscription module, the
 # RPM/dnf payload (the code stays in the tree but nothing installs or starts it), kickstart. The
 # translations: only pt_BR (see _l10n below). The live_os payload and the Arch bootloader steps come from the 000N-*.patch files.
 # Our changes are the 000N-*.patch files (GPL-3.0-or-later lines on top of Anaconda's
@@ -14,7 +15,7 @@ pkgname=anaconda-koema
 _commit=9be834bf2500afddedee3f8f4b3496a474241c32
 _tag=anaconda-45.30
 pkgver=45.30
-pkgrel=24
+pkgrel=36
 # The Portuguese (Brazil) catalog of the TUI: Fedora's, from the anaconda-l10n repository
 # at the commit anaconda-45.30 pins in po/l10n-config.mk (the release tarball has no .po files),
 # plus koema-pt_BR.po for the strings our patches added.
@@ -79,9 +80,18 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$_tag.tar.gz"
         0038-alvo-usb-leva-tudo-no-disco-e-sonda-sem-escrever.patch
         0039-dois-koemaos-na-mesma-particao-efi.patch
         0040-acabamento-de-dois-koemaos-na-mesma-particao-efi.patch
-        0041-o-terminal-fica-no-sistema-instalado.patch)
+        0041-o-terminal-fica-no-sistema-instalado.patch
+        0042-o-instalador-roda-o-koema-hw-no-alvo.patch
+        buildstamp
+        anaconda-koema.tmpfiles
+        0043-o-sistema-instalado-nao-leva-o-instalador.patch
+        0044-o-plano-do-disco-vem-do-modulo-de-armazenamento.patch
+        0045-o-fuso-do-idioma-vem-do-modulo-de-fuso.patch
+        0046-o-arquivo-do-login-volta-a-ser-o-do-pacote.patch
+        0047-menu-do-grub-com-o-tema-do-koemaos.patch
+        0048-animacao-de-arranque-no-sistema-instalado.patch)
 sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
-            '12ee83260176e72871e740ef8746a55f819f42d5102ce387336c4b9557e699f5'
+            'c4315b2ad6029351a983e2ec0ed5d3ee43db6de73fb0b492cdddf94afd81853e'
             '9b2b5cff6a8bcb8e5cfce96429969471a25832f15ca7df4d0ff791218efcb87c'
             'cb88f3521995a6730be2889e14ee63b351f932b1d9a7de4da759db71c436cea0'
             'a0774e633aca9851d4064012ff1b9bc3d9cbec92b67bc4299f7106ff2f8c380a'
@@ -100,7 +110,7 @@ sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
             '362c72fd4d42703c0fa8c690e56d8c33f1d375d6bce76f4a95171272cf541c43'
             'ee6d1bd6f4de5b180f1aed6d206bfa45ef4e43a9d1a2584a4b307a0fb183d630'
             'a83171513de81ec9bb441034d847aac7cefb64c326b18dbd0fa169b27a4db82f'
-            'b1d8ea38311ea5a57e8348a68a0a896a5c75749b98128869fd6c4d072a615946'
+            '78bbe473f8a4d6b3bf6c25cf7343c43e3b6d554c1f58bc0b5109b025ad915254'
             '04c5f288d2aa92be3966b315f6c4392d7834518001b622e086d179df967a55cf'
             '47c531f9368d3c973c5e14b4e094a9444028d378ee0c5ed4532030c449a7bf8a'
             '3d0f968647603b98b76ce5455e972646ab0aae69f984b904aa5a48d26e68b906'
@@ -110,7 +120,7 @@ sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
             '4b7869a79a1ec3a14b626576c92bb443b59a71d1dfbe3f4ee15b2f90a7b53ab1'
             'c3e43876b306175c8b2efe98bf85805485cec646691ed0c7d4b53485932d5bfa'
             '5621b352f2a1014fa983ff8b78dd9332a1c80ca48aa7ff25bc5440f1b3e562bb'
-            'b032dd12986ed51fe740a986b914c7c45e5b39997e5891ad23c5ff6139d19007'
+            'fd6b4abe205e84888f21d223bdc634f40fd5c468861f0e7a322c541ff434c87f'
             'd29c1fc94d07af28fb18ac323732cd034b26e04de2feab6cfdf08776fa624db7'
             '742e28ecc44aec898d6076c66e2eae9087bd0d7f5fd63b926f0efaa4afa6b257'
             '5ea42b570fc632376c7d682d9267d3ab931bcc2e926e3bce92d68920f9d99fab'
@@ -125,16 +135,25 @@ sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
             '1ba480be79b510331f903a995f374bba7f27e3af9cbbeb6a5d12db78cb44fa17'
             '4415ebb943f87d96d7fb85ca8bfeb6e72603c3c557fa67b9f3a084ed1cefeee7'
             '9c2ad761dc2a1171ebb60f87d8912a918cd0b7e5fe021544387021b16e5b184b'
-            '05f298da27263f36af465d95c1cc460983e301ca2307bdb16a3f44fb8769c715')
+            '05f298da27263f36af465d95c1cc460983e301ca2307bdb16a3f44fb8769c715'
+            '56ad365454e8cc054cf4ea8361b6027fd0261c2e0cce138fcfe37b7ed8eaa960'
+            'c874b2b485ff79983e7459d19b2f08f1999bddea5c03a59e6eec9d7d5cf5b51d'
+            '181c2385bf6dc277111dedfb6fbde66072ee86a45806041bcb1ff81635663ac3'
+            '19a75eca640973afe8c3d8470e11744e6d8214d3f7a10feb687c784c34d81724'
+            'fff6d2c99652f7aec9d6b275c3022520128e1bf6e2008667590a883e0b008b8d'
+            '4c3d5d055b55491b40f6ec02bf4bc5c6779ff0e93d632d1adca982962ee8a84c'
+            'c428fd79626b10358fc712d8b88d8c3dfd9dd9530b138615e948bb5433538ab9'
+            '2fcbf79a4da1d2b6b8bd04ae66f369d64e710ace7e790a8239f1b5407fde0569'
+            'cfd99addeb597325d083ff3580271d5c7255aef72cfd4cdfd3c905abdb225f11')
 backup=(etc/anaconda/anaconda.conf)
 
 prepare() {
   cd "anaconda-$_tag"
   for p in "$srcdir"/00*.patch; do patch -Np1 -i "$p"; done
-  # what the patches leave without a user: the kickstart engine, the GTK and Web interfaces, the
+  # what the patches leave without a user: the kickstart engine, the GTK interface, the
   # Subscription module (RHEL), their D-Bus service files
   rm -rf pyanaconda/core/kickstart pyanaconda/kickstart.py pyanaconda/modules/boss/kickstart_manager \
-         pyanaconda/ui/gui pyanaconda/ui/webui pyanaconda/modules/subscription \
+         pyanaconda/ui/gui pyanaconda/modules/subscription \
          pyanaconda/ui/lib/subscription.py \
          data/dbus/org.fedoraproject.Anaconda.Modules.Subscription.conf \
          data/dbus/org.fedoraproject.Anaconda.Modules.Subscription.service
@@ -181,6 +200,10 @@ package() {
   install -Dm644 data/anaconda.conf "$pkgdir/etc/anaconda/anaconda.conf"
   install -Dm644 "$srcdir/koema.conf" "$pkgdir/etc/anaconda/profile.d/koema.conf"
   install -dm755 "$pkgdir/etc/anaconda/conf.d"
+  # whether this is a final release: the installer reads /.buildstamp (the Web UI shows a Pre-release label
+  # if not). makepkg refuses a file in the root of the package, so tmpfiles puts it there
+  install -Dm644 "$srcdir/buildstamp" "$pkgdir/usr/share/anaconda/buildstamp"
+  install -Dm644 "$srcdir/anaconda-koema.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/anaconda-koema.conf"
   install -Dm644 "$srcdir/20-koema-lvm.cfg" "$pkgdir/etc/libblockdev/3/conf.d/20-koema-lvm.cfg"
 
   # the TUI in Portuguese (the domain is "anaconda", see pyanaconda/core/i18n.py)

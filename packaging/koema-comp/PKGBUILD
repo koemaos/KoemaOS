@@ -1,0 +1,74 @@
+# Maintainer: Koema Project
+# Builds Koema Comp and koemactl from the KoemaDE release v0.2.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
+# the checksum once the tag exists; scripts/build-package.sh koema-comp runs it in an Arch container.
+pkgname=koema-comp
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Koema Comp, the Koema Wayland window manager, and koemactl, its command line'
+arch=(x86_64)
+url='https://github.com/koemaos/KoemaOS'
+license=(GPL-3.0-or-later MIT)
+# Runtime libraries as `ldd` shows them for the release binaries (and pulled in only by them,
+# not what a library pulls in), plus what Koema Comp executes: Xwayland (X11 apps), systemd
+# (loginctl, systemctl --user), dbus (dbus-update-activation-environment).
+depends=(
+  cairo
+  dbus
+  glib2
+  glibc
+  libdisplay-info
+  libinput
+  libxkbcommon
+  mesa
+  pango
+  seatd
+  systemd
+  systemd-libs
+  xorg-xwayland
+)
+makedepends=(cargo gettext git)
+# koemawm is the name of before: pacman and PackageKit change one for the other in an update.
+replaces=(koemawm)
+provides=(koemawm)
+conflicts=(koemawm)
+# Rust's release build has no debug info to split out: no koema-comp-debug package.
+options=(!debug)
+optdepends=(
+  'koema-shell: the bar, launcher and notifications, started with the session'
+  'koema-lock: the lock screen (Super+Esc, idleness, suspend); without it the session never locks'
+)
+# The KoemaDE release (a tag of koemaos/KoemaDE).
+source=("koema-$pkgver.tar.gz::https://github.com/koemaos/KoemaDE/archive/refs/tags/v$pkgver.tar.gz" koema.desktop koema-session.target)
+sha256sums=('ffda6a950e01b5d356fe0981698b8eaf509867077fdfeddd23d129fe6442ed2b'
+            '5220f9a11e95dc973d6e389fc261c22fd6246d801800ec3739315167358373c4'
+            '30381c49e1c42059cca0c5bfa35d412426807f8ca50d5f2672a9367d414c01ed')
+
+prepare() {
+  # the release tarball unpacks into KoemaDE-<version>; the steps below work in koema/
+  [ -d koema ] || mv "KoemaDE-$pkgver" koema
+  cd koema
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd koema
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --release --locked --frozen -p koema-comp -p koemactl
+  # the catalogues (English, Spanish) of every program, from po/*.po (GNU gettext, in makedepends)
+  scripts/po.sh mo target/locale
+}
+
+package() {
+  cd koema
+  install -Dm755 target/release/koema-comp target/release/koemactl -t "$pkgdir/usr/bin"
+  # a greetd file the automatic login changed is kept by pacman, and calls the name of before
+  ln -s koema-comp "$pkgdir/usr/bin/koemawm"
+  install -Dm644 "$srcdir/koema.desktop" "$pkgdir/usr/share/wayland-sessions/koema.desktop"
+  install -Dm644 "$srcdir/koema-session.target" "$pkgdir/usr/lib/systemd/user/koema-session.target"
+  install -Dm644 crates/koema-config/example/koema-comp.toml -t "$pkgdir/usr/share/koema"
+  install -Dm644 target/locale/en/LC_MESSAGES/koema-comp.mo -t "$pkgdir/usr/share/locale/en/LC_MESSAGES"
+  install -Dm644 target/locale/es/LC_MESSAGES/koema-comp.mo -t "$pkgdir/usr/share/locale/es/LC_MESSAGES"
+  install -Dm644 LICENSE LICENSES/MIT-smithay.txt -t "$pkgdir/usr/share/licenses/$pkgname"
+}

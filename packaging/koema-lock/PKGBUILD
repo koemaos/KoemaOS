@@ -1,10 +1,10 @@
 # Maintainer: Koema Project
-# Builds koema-lock from the KoemaDE release v0.1.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
+# Builds koema-lock from the KoemaDE release v0.2.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
 # the checksum once the tag exists; scripts/build-package.sh koema-lock runs it in an Arch container.
-# Its own package, like koema-login: the binary links GTK4 and gtk4-layer-shell, which koemawm does not
-# (koemawm only finds it beside itself or in PATH), and the PAM service file travels with it.
+# Its own package, like koema-login: the binary links GTK4 and gtk4-layer-shell, which koema-comp does not
+# (koema-comp only finds it beside itself or in PATH), and the PAM service file travels with it.
 pkgname=koema-lock
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="The KoemaOS lock screen: an ext-session-lock client in GTK4 that asks PAM for the password of the user"
 arch=(x86_64)
@@ -28,17 +28,17 @@ depends=(
   wayland
 )
 # the Shell's library crate builds against these (not all end up linked)
-makedepends=(cargo gettext git libpulse polkit)
+makedepends=(cargo gettext git libpulse libsoup3 polkit)
 # Rust's release build has no debug info to split out: no koema-lock-debug package.
 options=(!debug)
 optdepends=(
-  'koemawm: starts this screen when the session locks (Super+Esc, idleness, suspend)'
+  'koema-comp: starts this screen when the session locks (Super+Esc, idleness, suspend)'
   'accountsservice: the photo and the name of the account on the screen'
 )
 # the PAM file goes in /usr/lib/pam.d (Arch's pam reads it after /etc/pam.d, so an administrator's
-# /etc/pam.d/koema-lock wins); koemawm and koema-lock accept either place
+# /etc/pam.d/koema-lock wins); koema-comp and koema-lock accept either place
 source=("koema-$pkgver.tar.gz::https://github.com/koemaos/KoemaDE/archive/refs/tags/v$pkgver.tar.gz" koema-lock.pam)
-sha256sums=('2569cc179e8bf6b3d27c0fd08f9b787ae8f8a045b73ed13fa8f540abf84a8ed2'
+sha256sums=('ffda6a950e01b5d356fe0981698b8eaf509867077fdfeddd23d129fe6442ed2b'
             '192d8e60a53d7cfa0d3355642eb78c0d7e1e0a2b0af0bb2548ebe93a9a404ebf')
 
 prepare() {

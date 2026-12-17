@@ -1,0 +1,52 @@
+--- a/src/components/review/KoemaPlan.jsx
++++ b/src/components/review/KoemaPlan.jsx
+@@ -10,6 +10,8 @@
+ import { List, ListItem } from "@patternfly/react-core/dist/esm/components/List/index.js";
+ import { Modal, ModalBody, ModalFooter, ModalHeader, ModalVariant } from "@patternfly/react-core/dist/esm/components/Modal/index.js";
+ import { Stack, StackItem } from "@patternfly/react-core/dist/esm/layouts/Stack/index.js";
++import { ExclamationTriangleIcon } from "@patternfly/react-icons/dist/esm/icons/exclamation-triangle-icon";
++import { TrashIcon } from "@patternfly/react-icons/dist/esm/icons/trash-icon";
+ 
+ import { ReviewDescriptionListItem } from "./Common.jsx";
+ 
+@@ -31,13 +33,18 @@
+ // Does the plan erase or shrink anything?
+ export const planChangesDisks = plan => plan.erased.length > 0 || plan.shrunk.length > 0;
+ 
+-const ItemList = ({ items, id }) => (
+-    <List isPlain id={id}>
+-        {items.length > 0
+-            ? items.map((item, i) => <ListItem key={i}>{item}</ListItem>)
+-            : <ListItem>{_("(nothing)")}</ListItem>}
+-    </List>
+-);
++// tone "erased" or "shrunk": what is lost stands out by colour, icon AND the word of its heading
++const ItemList = ({ items, id, tone }) => {
++    const highlight = tone && items.length > 0;
++    const Icon = tone === "shrunk" ? ExclamationTriangleIcon : TrashIcon;
++    return (
++        <List isPlain id={id} className={highlight ? (tone === "shrunk" ? "koema-plano-encolhido" : "koema-plano-apagado") : undefined}>
++            {items.length > 0
++                ? items.map((item, i) => <ListItem key={i} icon={highlight ? <Icon /> : undefined}>{item}</ListItem>)
++                : <ListItem>{_("(nothing)")}</ListItem>}
++        </List>
++    );
++};
+ 
+ export const SecureBootAlert = () => (
+     <Alert
+@@ -78,12 +85,12 @@
+                     <ReviewDescriptionListItem
+                       id={`${SCREEN_ID}-plan-erased`}
+                       term={_("Will be erased:")}
+-                      description={<ItemList items={plan.erased.map(before)} />}
++                      description={<ItemList items={plan.erased.map(before)} tone="erased" />}
+                     />
+                     <ReviewDescriptionListItem
+                       id={`${SCREEN_ID}-plan-shrunk`}
+                       term={_("Will be shrunk:")}
+-                      description={<ItemList items={plan.shrunk.map(name => `${before(name)} -> ${after(name)}`)} />}
++                      description={<ItemList items={plan.shrunk.map(name => `${before(name)} -> ${after(name)}`)} tone="shrunk" />}
+                     />
+                     <ReviewDescriptionListItem
+                       id={`${SCREEN_ID}-plan-created`}

@@ -8,15 +8,15 @@ import tempfile
 import unittest
 from unittest import mock
 
-from pyanaconda.ui.lib import storage as ui_storage
+from pyanaconda.modules.storage.plan import disk_has_data
 
 
 class DiskHasData(unittest.TestCase):
     def test_values(self):
-        self.assertFalse(ui_storage.disk_has_data([], ""))
-        self.assertFalse(ui_storage.disk_has_data([], "disklabel"))
-        self.assertTrue(ui_storage.disk_has_data(["vda1"], "disklabel"))
-        self.assertTrue(ui_storage.disk_has_data([], "ext4"))
+        self.assertFalse(disk_has_data([], ""))
+        self.assertFalse(disk_has_data([], "disklabel"))
+        self.assertTrue(disk_has_data(["vda1"], "disklabel"))
+        self.assertTrue(disk_has_data([], "ext4"))
 
 
 def losetup_available():
@@ -31,18 +31,27 @@ class FileBackedDisk(unittest.TestCase):
         with open(self.image, "wb") as f:
             f.truncate(64 * 1024 * 1024)
         subprocess.run(["mkfs.ext4", "-q", self.image], check=True)
-        self.loop = subprocess.run(["losetup", "-f", "--show", self.image], check=True,
-                                   capture_output=True, text=True).stdout.strip()
-        self.addCleanup(subprocess.run, ["losetup", "-d", self.loop])
-        self.addCleanup(self.tmp.cleanup)
+        # the next free device, then its node (a container only has the nodes that existed when it was
+        # made, and the kernel makes /dev/loopN on this very request), and only then the file is attached
+        self.loop = self.run_ok(["losetup", "-f"]).strip()
         if not os.path.exists(self.loop):
             numbers = open("/sys/block/%s/dev" % os.path.basename(self.loop)).read().strip().split(":")
             os.mknod(self.loop, 0o660 | stat.S_IFBLK, os.makedev(int(numbers[0]), int(numbers[1])))
+        self.run_ok(["losetup", self.loop, self.image])
+        self.addCleanup(subprocess.run, ["losetup", "-d", self.loop])
+        self.addCleanup(self.tmp.cleanup)
+
+    def run_ok(self, command):
+        # a failing command says why in the test's message, not only its exit code
+        done = subprocess.run(command, capture_output=True, text=True)
+        if done.returncode != 0:
+            self.fail("%s exited with %d: %s" % (" ".join(command), done.returncode, done.stderr.strip()))
+        return done.stdout
 
     def test_a_filesystem_on_the_disk_is_data_and_is_not_made_up(self):
         out = subprocess.run(["blkid", "-o", "value", "-s", "TYPE", self.loop], capture_output=True, text=True)
         self.assertEqual(out.stdout.strip(), "ext4")
-        self.assertTrue(ui_storage.disk_has_data([], out.stdout.strip()))
+        self.assertTrue(disk_has_data([], out.stdout.strip()))
 
     def test_the_device_under_a_mount_is_found_for_protection(self):
         # the same call that finds /run/archiso/bootmnt's disk, on a mount point of ours

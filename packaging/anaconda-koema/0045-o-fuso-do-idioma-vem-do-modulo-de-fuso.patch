@@ -1,0 +1,56 @@
+diff --git a/pyanaconda/modules/timezone/timezone.py b/pyanaconda/modules/timezone/timezone.py
+index 233f474..74b3c37 100644
+--- a/pyanaconda/modules/timezone/timezone.py
++++ b/pyanaconda/modules/timezone/timezone.py
+@@ -30,11 +30,13 @@ from pyanaconda.core.constants import (
+     TIME_SOURCE_SERVER,
+     TIMEZONE_PRIORITY_DEFAULT,
+     TIMEZONE_PRIORITY_KICKSTART,
++    TIMEZONE_PRIORITY_LANGUAGE,
+     TIMEZONE_PRIORITY_USER,
+ )
+ from pyanaconda.core.dbus import DBus
+ from pyanaconda.core.i18n import _
+ from pyanaconda.core.signal import Signal
++from pyanaconda.localization import get_suggested_timezone
+ from pyanaconda.modules.common.base import KickstartService
+ from pyanaconda.modules.common.constants.services import TIMEZONE
+ from pyanaconda.modules.common.containers import TaskContainer
+@@ -159,6 +161,23 @@ class TimezoneService(KickstartService):
+         """Return the timezone."""
+         return self._timezone
+ 
++    def set_locale(self, locale):
++        """Set the locale for the module, and suggest the timezone of its language (Koema).
++
++        Every interface tells the modules the language through the Boss (SetLocale), so this is
++        the one place where the language gives the timezone: America/Sao_Paulo for pt_BR. The
++        priority is the language's: what the person chose (or geolocation) is not replaced.
++        The zone comes first: the locale itself may not be generated in the installer's system.
++
++        :param str locale: locale to set
++        """
++        suggested = get_suggested_timezone(locale)
++
++        if suggested:
++            self.set_timezone_with_priority(suggested, TIMEZONE_PRIORITY_LANGUAGE)
++
++        super().set_locale(locale)
++
+     def set_timezone(self, timezone):
+         """Set the timezone."""
+         self.set_timezone_with_priority(timezone, TIMEZONE_PRIORITY_USER)
+diff --git a/pyanaconda/modules/timezone/timezone_interface.py b/pyanaconda/modules/timezone/timezone_interface.py
+index 3e7301e..eccaf95 100644
+--- a/pyanaconda/modules/timezone/timezone_interface.py
++++ b/pyanaconda/modules/timezone/timezone_interface.py
+@@ -37,6 +37,9 @@ class TimezoneInterface(KickstartModuleInterface):
+     def connect_signals(self):
+         super().connect_signals()
+         self.watch_property("Timezone", self.implementation.timezone_changed)
++        # Koema: the language changes the timezone too (set_locale), and SetLocale does not emit the
++        # change by itself: without this the interfaces would keep showing the old zone
++        self.implementation.timezone_changed.connect(self.flush_changes)
+         self.watch_property("IsUTC", self.implementation.is_utc_changed)
+         self.watch_property("NTPEnabled", self.implementation.ntp_enabled_changed)
+         self.watch_property("TimeSources", self.implementation.time_sources_changed)

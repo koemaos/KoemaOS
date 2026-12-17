@@ -1,0 +1,165 @@
+diff -ruN a/po/es.po b/po/es.po
+--- a/po/es.po	2026-09-15 11:24:38.000000000 -0300
++++ b/po/es.po	2026-12-13 05:52:47.051580666 -0300
+@@ -225,8 +225,8 @@
+ msgstr "Anaconda"
+ 
+ #: src/login.html:8 src/index.html:20
+-msgid "Anaconda Web UI"
+-msgstr "IU Web de Anaconda"
++msgid "Install KoemaOS"
++msgstr "Instalar KoemaOS"
+ 
+ #: src/components/HeaderKebab.jsx:77
+ msgid "Anaconda project page"
+@@ -553,8 +553,8 @@
+ msgstr "Incorrecto al guardar distribuciones"
+ 
+ #: src/components/storage/cockpit-storage-integration/CockpitStorageIntegrationSidebar.jsx:80
+-msgid "Fedora linux requires at least $0 of disk space."
+-msgstr "Fedora linux requiere al menos $0 de espacio en disco."
++msgid "KoemaOS requires at least $0 of disk space."
++msgstr "KoemaOS requiere al menos $0 de espacio en disco."
+ 
+ #: src/components/installation/InstallationProgress.jsx:243
+ msgid "Finalization"
+@@ -1494,8 +1494,8 @@
+ "configurando el sistema."
+ 
+ #: src/components/app.jsx:177
+-msgid "The Anaconda installation has stopped unexpectedly."
+-msgstr "La instalación Anaconda se ha detenido inesperadamente."
++msgid "The installer has stopped unexpectedly."
++msgstr "El instalador se detuvo inesperadamente."
+ 
+ #: src/components/Error.jsx:301
+ msgid ""
+@@ -1711,8 +1711,8 @@
+ msgstr "Bienvenido/a"
+ 
+ #: src/components/localization/index.js:22
+-msgid "Welcome to Fedora Linux"
+-msgstr "Le damos la bienvenida a Fedora Linux"
++msgid "Welcome to KoemaOS"
++msgstr "Le damos la bienvenida a KoemaOS"
+ 
+ #: src/components/AnacondaPage.jsx:88
+ msgid "Welcome. Let's install $0 now."
+diff -ruN a/po/pt_BR.po b/po/pt_BR.po
+--- a/po/pt_BR.po	2026-09-15 11:24:38.000000000 -0300
++++ b/po/pt_BR.po	2026-12-13 05:52:47.049450876 -0300
+@@ -231,8 +231,8 @@
+ msgstr "Anaconda"
+ 
+ #: src/login.html:8 src/index.html:20
+-msgid "Anaconda Web UI"
+-msgstr "Interface Web do Anaconda"
++msgid "Install KoemaOS"
++msgstr "Instalar o KoemaOS"
+ 
+ #: src/components/HeaderKebab.jsx:77
+ msgid "Anaconda project page"
+@@ -557,8 +557,8 @@
+ msgstr "Falha ao salvar layouts"
+ 
+ #: src/components/storage/cockpit-storage-integration/CockpitStorageIntegrationSidebar.jsx:80
+-msgid "Fedora linux requires at least $0 of disk space."
+-msgstr "Fedora Linux requer pelo menos $0 de espaço em disco."
++msgid "KoemaOS requires at least $0 of disk space."
++msgstr "O KoemaOS requer pelo menos $0 de espaço em disco."
+ 
+ #: src/components/installation/InstallationProgress.jsx:243
+ msgid "Finalization"
+@@ -1481,8 +1481,8 @@
+ "está sendo configurado."
+ 
+ #: src/components/app.jsx:177
+-msgid "The Anaconda installation has stopped unexpectedly."
+-msgstr "A instalação do Anaconda parou inesperadamente."
++msgid "The installer has stopped unexpectedly."
++msgstr "O instalador parou inesperadamente."
+ 
+ #: src/components/Error.jsx:301
+ msgid ""
+@@ -1698,8 +1698,8 @@
+ msgstr "Boas-vindas"
+ 
+ #: src/components/localization/index.js:22
+-msgid "Welcome to Fedora Linux"
+-msgstr "Boas-vindas ao Fedora Linux"
++msgid "Welcome to KoemaOS"
++msgstr "Boas-vindas ao KoemaOS"
+ 
+ #: src/components/AnacondaPage.jsx:88
+ msgid "Welcome. Let's install $0 now."
+diff -ruN a/src/components/app.jsx b/src/components/app.jsx
+--- a/src/components/app.jsx	2026-09-15 11:24:38.000000000 -0300
++++ b/src/components/app.jsx	2026-12-13 05:52:47.049297189 -0300
+@@ -174,7 +174,7 @@
+ 
+                 if (!isReady && wasReadyRef.current && onCritFail && !isExiting()) {
+                     onCritFail()({
+-                        message: _("The Anaconda installation has stopped unexpectedly."),
++                        message: _("The installer has stopped unexpectedly."),
+                     });
+                 }
+             }
+diff -ruN a/src/components/localization/index.js b/src/components/localization/index.js
+--- a/src/components/localization/index.js	2026-09-15 11:24:38.000000000 -0300
++++ b/src/components/localization/index.js	2026-12-13 05:52:47.049255053 -0300
+@@ -19,6 +19,6 @@
+         this.component = InstallationLanguage;
+         this.id = "anaconda-screen-language";
+         this.label = _("Welcome");
+-        this.title = _("Welcome to Fedora Linux");
++        this.title = _("Welcome to KoemaOS");
+     }
+ }
+diff -ruN a/src/components/storage/cockpit-storage-integration/CockpitStorageIntegrationSidebar.jsx b/src/components/storage/cockpit-storage-integration/CockpitStorageIntegrationSidebar.jsx
+--- a/src/components/storage/cockpit-storage-integration/CockpitStorageIntegrationSidebar.jsx	2026-09-15 11:24:38.000000000 -0300
++++ b/src/components/storage/cockpit-storage-integration/CockpitStorageIntegrationSidebar.jsx	2026-12-13 05:52:47.049274742 -0300
+@@ -77,7 +77,7 @@
+                             <Title headingLevel="h3" size="lg">{_("Requirements")}</Title>
+                             <Content>
+                                 <Content component="p" className={idPrefix + "-requirements-hint"}>
+-                                    {cockpit.format(_("Fedora linux requires at least $0 of disk space."), cockpit.format_bytes(requiredSize))}
++                                    {cockpit.format(_("KoemaOS requires at least $0 of disk space."), cockpit.format_bytes(requiredSize))}
+                                 </Content>
+                                 <Content component="p" className={idPrefix + "-requirements-hint-detail"}>
+                                     {_("You can either free up enough space here and let the installer handle the rest or manually set up partitions.")}
+diff -ruN a/src/index.html b/src/index.html
+--- a/src/index.html	2026-09-15 11:24:38.000000000 -0300
++++ b/src/index.html	2026-12-13 05:52:47.049210879 -0300
+@@ -17,7 +17,7 @@
+ -->
+ <html lang="en">
+ <head>
+-    <title translate>Anaconda Web UI</title>
++    <title translate>Install KoemaOS</title>
+     <meta charset="utf-8">
+     <meta name="description" content="">
+     <meta name="viewport" content="width=device-width, initial-scale=1">
+diff -ruN a/src/index.js b/src/index.js
+--- a/src/index.js	2026-09-15 11:24:38.000000000 -0300
++++ b/src/index.js	2026-12-13 05:52:47.049242173 -0300
+@@ -26,6 +26,8 @@
+ 
+ document.addEventListener("DOMContentLoaded", function () {
+     cockpit.transport.wait(() => cockpit.hint("ignore_transport_health_check", { data: true }));
++    // the <title translate> of index.html (nothing else in the page is marked)
++    cockpit.translate();
+     const root = createRoot(document.getElementById("app"));
+     root.render(<ApplicationWithErrorBoundary />);
+     document.documentElement.setAttribute("dir", cockpit.language_direction);
+diff -ruN a/src/login.html b/src/login.html
+--- a/src/login.html	2026-09-15 11:24:38.000000000 -0300
++++ b/src/login.html	2026-12-13 05:52:47.049228727 -0300
+@@ -5,7 +5,7 @@
+ -->
+ <html lang="en">
+ <head>
+-    <title translate>Anaconda Web UI</title>
++    <title translate>Install KoemaOS</title>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1">
+     <meta insert="dynamic_content_here" />

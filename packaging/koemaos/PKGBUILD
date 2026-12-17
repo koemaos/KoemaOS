@@ -3,8 +3,8 @@
 # Arch base brings none). No source, no compile. scripts/build-package.sh koemaos builds it in an
 # Arch container and checks it with the three local packages installed beside it.
 pkgname=koemaos
-pkgver=0.1.12
-pkgrel=11
+pkgver=0.1.14
+pkgrel=3
 pkgdesc='KoemaOS: the Koema desktop and the system services it needs, enabled by preset'
 arch=(any)
 url='https://github.com/koemaos/KoemaOS'
@@ -12,14 +12,16 @@ license=(GPL-3.0-or-later)
 # Why each one is here: servicos.md (installed in /usr/share/doc/koemaos).
 # The screen reader is Orca: speech-dispatcher with espeak-ng speaks, at-spi2-core is the accessibility bus.
 # Not here on purpose: iwd, tuned-ppd, systemd-resolved (the maintainer's decision, 2026-12-05).
-# The login screen is Koema's own: koema-login, hosted by koemaWM in its login mode
-# (`koemawm --login -c koema-login`), so neither regreet nor cage (nor wlroots) is here any more.
-# The lock screen is Koema's own: koema-lock, started by koemaWM; hypridle and hyprlock are not here.
+# systemd-oomd (in systemd) stays off: it kills a whole cgroup, and the session's programs share one; earlyoom cuts a process.
+# The login screen is Koema's own: koema-login, hosted by Koema Comp in its login mode
+# (`koema-comp --login -c koema-login`), so neither regreet nor cage (nor wlroots) is here any more.
+# The lock screen is Koema's own: koema-lock, started by Koema Comp; hypridle and hyprlock are not here.
 # greetd-koema, not greetd: greetd 0.10.3 refuses an expired password (see packaging/greetd-koema).
 depends=(
-  koemawm
+  koema-comp
   koema-shell
   koema-painel
+  koema-loja
   koemaos-keyring
   koemaos-aplicativos
   networkmanager
@@ -31,6 +33,7 @@ depends=(
   wireplumber
   upower
   accountsservice
+  malcontent
   polkit
   packagekit
   udisks2
@@ -46,6 +49,7 @@ depends=(
   koema-login
   koema-lock
   koema-hw
+  koema-boot
   sudo
   libpwquality
   gnome-keyring
@@ -54,6 +58,8 @@ depends=(
   speech-dispatcher
   espeak-ng
   at-spi2-core
+  zram-generator
+  earlyoom
 )
 # The wheel rule and the login screen are config files the administrator (and the Painel, for
 # the automatic login) may edit; pacman keeps the edit.
@@ -79,24 +85,34 @@ source=(
   koemaos-os-release.sh
   koemaos-os-release.hook
   koemaos-tmpfiles.conf
+  koemaos-zram.conf
+  koemaos-zram.rules
+  koemaos-earlyoom.conf
+  koemaos-speech-dispatcher.conf
+  start-here-koema.svg
 )
 sha256sums=(
-  bad764012b4dc37d88cafb8bb895326acb5d336f6e3eac71dca0218745b6a887
+  3c4f43b531435f41f6da56389f421faef92b3af2a6bc243cf962b5f303093775
   65ae53cdc6fd4d323e8bab7796c0f743744d181897a349bccdc2e4259cf60cfc
-  11e6c6391752c6a125efdce8efab9b7cbc1eff0b75c76b8897df8f11e517b3b4
-  a8428f42588da1a64f1179c39fdcf47a4c0cbe132b27d16a6b9a1c33a21bd2f0
+  6d6fa3b3fc77836445c55e94d9da3d823ee8ed907e778e2014f8dde4a3c2b3fd
+  2f1ec501efc2c2fd98ae4fcdaf696db0f88dfb652f17b87e6bdba2b0bf0642cd
   2da1c7b31484224b2d88fe919414e8dbaa2ac66835a44b096f0a18166b5d87f9
   1412fda4ef610d946bc660e9aa92e0c1a0e552f6820a2c1382c03360d9348dd5
-  9146a5f8cd20d4bd2494546822cb753f49fd5b6dacd495edb58148e845ac689c
+  ab4b170af8d9209356576298daf3ff1044599240514afc9bd3a4e4a23ce44181
   e3d2020c6e0f3ff950a9ec384362a0962ef337044614317308893dd388cc2701
   794ba0bdb179365d26ed70b30b3e157d2728516acc2f2c336d473f7202fb4b93
-  b08e64ab3f9aae90541356ce26535acf2e0ad11cee228eaaacfb62f3adf8cfa3
+  a5c45a7230e6447d6b1fd4e454b9925081942c985ae8d3c237121ff790078836
   7fbcc3d45b84886116d27d744d403f7f924b46069392e6210635fff4debb8512
   ef27ae559017e0bf6a5c58f22d829575ecca65882d2d26dc28136f7bc63745cb
-  4186abf22f0d69774fbd31c99ac1e2439b17f2cf27259db821b228550471165f
+  76c0fd20a54e2a9e37b06c377b6b76ed5001cf7e88f2cf39ac97ccf83916de0c
   ea3c930d2c55ad151c81889c2ca990dce690916e96b3d11a017964ae59b2a3d6
   3f72e72155560e001b9a4936e294e27db167f9897644e380fdda589d9e1b7d2e
-  8ec505cf469df30a1ee4053c7c93b81820c09a211e509ea1d17be6f76b43fd2a
+  f32f150330cc1c25f34a0a2a53f891119b3b9a410ffb723073e1c8ef6e3f3fa6
+  df36cd014c7cad5801a9a5dec0de7f2e7424f734b49bb65ee6d3a97247cb4947
+  8598b8ce42203fdddfd5d22833005831722799cf9073feaa88e001fa04d6a89b
+  572efd8274222155087758c2fcc8a40fc02dec29f1d9700bf7bf5c8e651c0543
+  20a3963ac057129af9eac29d814fb24c6787ea1c0b0410c517df92f16331beff
+  0d98962cd44a84d67af359fda72df6a2137bd8f2e121228fe95d2e5086a3f1bf
 )
 
 package() {
@@ -126,8 +142,18 @@ package() {
   # the copy waits in /usr/share/koemaos and the hook puts it in place after every transaction
   # that installs koemaos or filesystem
   install -Dm644 os-release -t "$pkgdir/usr/share/koemaos"
+  # the LOGO= of os-release, an icon by its name
+  install -Dm644 start-here-koema.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   install -Dm644 koemaos-os-release.hook -t "$pkgdir/usr/share/libalpm/hooks"
   install -Dm755 koemaos-os-release.sh "$pkgdir/usr/share/libalpm/scripts/koemaos-os-release"
   # the login screen's own Acessibilidade (the screen reader included), made at install
   install -Dm644 koemaos-tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/koemaos.conf"
+  # Swap compressed in memory (zram) on every machine, and the kernel settings that go with it (the sizes
+  # and the numbers are in these two files only)
+  install -Dm644 koemaos-zram.conf "$pkgdir/usr/lib/systemd/zram-generator.conf.d/10-koemaos.conf"
+  install -Dm644 koemaos-zram.rules "$pkgdir/usr/lib/udev/rules.d/30-koemaos-zram.rules"
+  # The cut before the memory is gone: earlyoom's command line (it replaces the Arch package's)
+  install -Dm644 koemaos-earlyoom.conf "$pkgdir/usr/lib/systemd/system/earlyoom.service.d/10-koemaos.conf"
+  # The speech dispatcher leaves a minute after the screen reader does (the package's unit never lets it)
+  install -Dm644 koemaos-speech-dispatcher.conf "$pkgdir/usr/lib/systemd/user/speech-dispatcher.service.d/koemaos.conf"
 }

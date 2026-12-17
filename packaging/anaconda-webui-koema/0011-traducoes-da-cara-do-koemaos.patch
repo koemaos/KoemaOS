@@ -1,0 +1,155 @@
+--- a/po/pt_BR.po
++++ b/po/pt_BR.po
+@@ -895,7 +895,7 @@
+ 
+ #: src/components/Password.jsx:56
+ msgid "Medium"
+-msgstr "Mídia"
++msgstr "Média"
+ 
+ #: src/components/storage/installation-method/InstallationDestination.jsx:310
+ msgid "Minimum of $0 required"
+@@ -1902,6 +1902,70 @@
+ msgid "Report this problem at $0."
+ msgstr "Relate este problema em $0."
+ 
++#: src/koema/koema-componentes.jsx
++msgid "Glad to have you here. Pick your language and keyboard; we do the rest together, step by step."
++msgstr "Que bom ter você aqui. Escolha o idioma e o teclado; o resto a gente faz junto, passo a passo."
++
++#: src/koema/koema-componentes.jsx
++msgid "Biá says: everything is ready."
++msgstr "A Biá avisa: está tudo pronto."
++
++#: src/koema/koema-componentes.jsx
++msgid "While you wait"
++msgstr "Enquanto você espera"
++
++#: src/koema/koema-componentes.jsx
++msgid "Pause the slides"
++msgstr "Pausar os slides"
++
++#: src/koema/koema-componentes.jsx
++msgid "Resume the slides"
++msgstr "Continuar os slides"
++
++#: src/koema/koema-componentes.jsx
++msgid "$0 of $1"
++msgstr "$0 de $1"
++
++#: src/koema/koema-componentes.jsx
++msgid "Welcome to your new system"
++msgstr "Boas-vindas ao seu novo sistema"
++
++#: src/koema/koema-componentes.jsx
++msgid "While the installation goes on, meet what already comes with it."
++msgstr "Enquanto a instalação avança, conheça o que já vem com ele."
++
++#: src/koema/koema-componentes.jsx
++msgid "The Store"
++msgstr "A Loja"
++
++#: src/koema/koema-componentes.jsx
++msgid "Find, install and remove apps in one place."
++msgstr "Encontre, instale e remova aplicativos num só lugar."
++
++#: src/koema/koema-componentes.jsx
++msgid "Your hardware, recognized"
++msgstr "Seu hardware, reconhecido"
++
++#: src/koema/koema-componentes.jsx
++msgid "If your computer asks for a driver of its own, like NVIDIA's or the Broadcom Wi-Fi, KoemaOS helps you install it."
++msgstr "Se o seu computador pedir um driver próprio, como o da NVIDIA ou o do Wi-Fi da Broadcom, o KoemaOS ajuda a instalar."
++
++#: src/koema/koema-componentes.jsx
++msgid "Light or dark, your way"
++msgstr "Claro ou escuro, do seu jeito"
++
++#: src/koema/koema-componentes.jsx
++msgid "Switch the theme whenever you like, in the appearance settings."
++msgstr "Troque o tema quando quiser, nas configurações de aparência."
++
++#: src/koema/koema-componentes.jsx
++msgid "Almost there"
++msgstr "Falta pouco"
++
++#: src/koema/koema-componentes.jsx
++msgid "When it finishes, restart the computer and remove the USB stick."
++msgstr "Quando terminar, reinicie o computador e retire o pendrive."
++
+ #~ msgid "Storage editor is available only in the `Installation method` step."
+ #~ msgstr ""
+ #~ "O editor de armazenamento está disponível apenas na etapa `Método de "
+--- a/po/es.po
++++ b/po/es.po
+@@ -1918,6 +1918,70 @@
+ msgid "Report this problem at $0."
+ msgstr "Informe de este problema en $0."
+ 
++#: src/koema/koema-componentes.jsx
++msgid "Glad to have you here. Pick your language and keyboard; we do the rest together, step by step."
++msgstr "Qué bueno tenerte aquí. Elige el idioma y el teclado; el resto lo hacemos juntos, paso a paso."
++
++#: src/koema/koema-componentes.jsx
++msgid "Biá says: everything is ready."
++msgstr "La Biá avisa: todo está listo."
++
++#: src/koema/koema-componentes.jsx
++msgid "While you wait"
++msgstr "Mientras esperas"
++
++#: src/koema/koema-componentes.jsx
++msgid "Pause the slides"
++msgstr "Pausar las diapositivas"
++
++#: src/koema/koema-componentes.jsx
++msgid "Resume the slides"
++msgstr "Reanudar las diapositivas"
++
++#: src/koema/koema-componentes.jsx
++msgid "$0 of $1"
++msgstr "$0 de $1"
++
++#: src/koema/koema-componentes.jsx
++msgid "Welcome to your new system"
++msgstr "Te damos la bienvenida a tu nuevo sistema"
++
++#: src/koema/koema-componentes.jsx
++msgid "While the installation goes on, meet what already comes with it."
++msgstr "Mientras avanza la instalación, conoce lo que ya trae."
++
++#: src/koema/koema-componentes.jsx
++msgid "The Store"
++msgstr "La Tienda"
++
++#: src/koema/koema-componentes.jsx
++msgid "Find, install and remove apps in one place."
++msgstr "Encuentra, instala y quita aplicaciones en un solo lugar."
++
++#: src/koema/koema-componentes.jsx
++msgid "Your hardware, recognized"
++msgstr "Tu hardware, reconocido"
++
++#: src/koema/koema-componentes.jsx
++msgid "If your computer asks for a driver of its own, like NVIDIA's or the Broadcom Wi-Fi, KoemaOS helps you install it."
++msgstr "Si tu computadora pide un controlador propio, como el de NVIDIA o el del Wi-Fi de Broadcom, KoemaOS te ayuda a instalarlo."
++
++#: src/koema/koema-componentes.jsx
++msgid "Light or dark, your way"
++msgstr "Claro u oscuro, a tu manera"
++
++#: src/koema/koema-componentes.jsx
++msgid "Switch the theme whenever you like, in the appearance settings."
++msgstr "Cambia el tema cuando quieras, en los ajustes de apariencia."
++
++#: src/koema/koema-componentes.jsx
++msgid "Almost there"
++msgstr "Ya falta poco"
++
++#: src/koema/koema-componentes.jsx
++msgid "When it finishes, restart the computer and remove the USB stick."
++msgstr "Al terminar, reinicia la computadora y retira la memoria USB."
++
+ #~ msgid "Storage editor is available only in the `Installation method` step."
+ #~ msgstr ""
+ #~ "El editor de almacenamiento solamente está disponible en el paso «Método "

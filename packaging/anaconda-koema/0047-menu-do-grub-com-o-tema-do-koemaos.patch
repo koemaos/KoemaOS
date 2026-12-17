@@ -1,0 +1,55 @@
+Koema (GPL-3.0-or-later): The GRUB menu with the face of KoemaOS. When the koema-boot package is in the target: GRUB_TERMINAL_OUTPUT=gfxterm, GRUB_GFXMODE=auto and GRUB_THEME=/boot/grub/themes/koema/theme.txt in /etc/default/grub; the theme is put in /boot/grub/themes/koema before grub-mkconfig (koema-boot grub-tema) and the menu gets its plain names and a guard on the theme lines after it (koema-boot grub-cfg). Neither step is fatal: without the theme, or on a serial console, the menu is the text one and boots the same. Nothing that boots changes: the ids, the order and the bodies of the entries stay, and grub-cfg replaces grub.cfg only if only titles (and the guard) differ.
+
+--- a/pyanaconda/modules/storage/bootloader/grub2.py
++++ b/pyanaconda/modules/storage/bootloader/grub2.py
+@@ -240,6 +240,11 @@
+                                             drive.path))
+         dev_map.close()
+ 
++    @property
++    def has_koema_theme(self):
++        """Koema: is the GRUB theme of the koema-boot package in the target?"""
++        return os.path.isfile(conf.target.system_root + "/usr/share/koema-boot/grub/theme.txt")
++
+     def write_defaults(self):
+         defaults_file = "%s%s" % (conf.target.system_root, self.defaults_file)
+         defaults = open(defaults_file, "w+")
+@@ -258,6 +263,12 @@
+         if self.console and self.has_serial_console:
+             defaults.write("GRUB_TERMINAL=\"serial console\"\n")
+             defaults.write("GRUB_SERIAL_COMMAND=\"%s\"\n" % self.serial_command)
++        elif self.has_koema_theme:
++            # Koema: the menu theme of the koema-boot package needs the graphical terminal. Without the
++            # package, or on a serial console, nothing changes: the text menu
++            defaults.write("GRUB_TERMINAL_OUTPUT=\"gfxterm\"\n")
++            defaults.write("GRUB_GFXMODE=\"auto\"\n")
++            defaults.write("GRUB_THEME=\"/boot/grub/themes/koema/theme.txt\"\n")
+         else:
+             defaults.write("GRUB_TERMINAL_OUTPUT=\"%s\"\n" % self.terminal_type)
+ 
+@@ -340,6 +351,14 @@
+         if rc:
+             log.error("failed to create the grubenv file")
+ 
++        # Koema: the theme goes to /boot/grub/themes/koema before grub-mkconfig looks for it, the menu
++        # entries get their plain names after it. Neither is a reason to stop: without them the menu is the
++        # text one, which boots the same
++        if self.has_koema_theme:
++            os.makedirs(conf.target.system_root + "/boot/grub", exist_ok=True)
++            if util.execWithRedirect("koema-boot", ["grub-tema"], root=conf.target.system_root):
++                log.error("failed to put the GRUB theme in /boot/grub")
++
+         # Koema: no grub2-set-default, the entry names of BLS do not exist; the first entry is ours
+ 
+         # set menu_auto_hide grubenv variable if we should enable menu_auto_hide
+@@ -362,6 +381,10 @@
+         if rc:
+             raise BootLoaderError("failed to write boot loader configuration")
+ 
++        if self.has_koema_theme:
++            if util.execWithRedirect("koema-boot", ["grub-cfg", self.config_file], root=conf.target.system_root):
++                log.error("failed to give the menu entries their plain names")
++
+     #
+     # installation
+     #

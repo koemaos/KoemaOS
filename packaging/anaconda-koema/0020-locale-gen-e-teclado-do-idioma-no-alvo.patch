@@ -73,7 +73,7 @@
  
  
 +def write_environment_layouts(x_layouts, switch_options, root):
-+    """Koema: koemaWM, cage and regreet take the layouts from XKB_DEFAULT_*, not from localed.
++    """Koema: Koema Comp, cage and regreet take the layouts from XKB_DEFAULT_*, not from localed.
 +
 +    pam_env reads /etc/environment for the greeter and for every session.
 +

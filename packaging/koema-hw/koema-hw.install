@@ -4,6 +4,8 @@
 remake_menu() {
     if [ -f /boot/grub/grub.cfg ]; then
         grub-mkconfig -o /boot/grub/grub.cfg || true
+        # the plain names of the entries (koema-boot): a menu that stays with grub-mkconfig's titles still boots
+        ! command -v koema-boot >/dev/null 2>&1 || koema-boot grub-cfg /boot/grub/grub.cfg || true
     fi
 }
 

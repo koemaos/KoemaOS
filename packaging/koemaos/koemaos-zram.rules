@@ -1,0 +1,13 @@
+# KoemaOS: the kernel settings of swap on zram, put when zram0 is ready (zram-generator sets it up
+# at boot: koemaos-zram.conf). They are tied to the device on purpose: without zram (or with a disk swap
+# alone) the kernel's own values come back after a reboot.
+#   vm.swappiness 180: swapping an idle page out to zram costs less than dropping a page of a file
+#     and reading it again, so the kernel may prefer to swap (the kernel's default is 60; it
+#     documents values above 100 for in-memory swap).
+#   vm.page-cluster 0: read one page back from swap, not eight (read-ahead pays on a disk, not here).
+#   vm.watermark_boost_factor 0: no extra reclaim after fragmentation.
+#   vm.watermark_scale_factor 125: kswapd starts earlier (1.25% of the memory instead of 0.1%),
+#     so a burst of allocations meets free memory, not a stall.
+# zswap (on by default in Arch's kernel) is switched off: in front of zram it would compress the
+# pages a second time before they reach it.
+ACTION=="change", KERNEL=="zram0", ATTR{initstate}=="1", SYSCTL{vm.swappiness}="180", SYSCTL{vm.page-cluster}="0", SYSCTL{vm.watermark_boost_factor}="0", SYSCTL{vm.watermark_scale_factor}="125", RUN+="/bin/sh -c 'echo N > /sys/module/zswap/parameters/enabled'"

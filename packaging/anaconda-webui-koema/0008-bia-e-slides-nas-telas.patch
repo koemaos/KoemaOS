@@ -1,0 +1,92 @@
+--- a/src/components/localization/InstallationLanguage.jsx
++++ b/src/components/localization/InstallationLanguage.jsx
+@@ -21,6 +21,8 @@
+ import { reloadPage } from "../../helpers/exit.js";
+ import { error as loggerError } from "../../helpers/log.js";
+ 
++import { BoasVindas, Plumagem } from "../../koema/koema-componentes.jsx";
++
+ import { LanguageContext, PageContext, SystemTypeContext } from "../../contexts/Common.jsx";
+ 
+ import { MenuSearch } from "../common/MenuSearch.jsx";
+@@ -235,6 +237,10 @@
+ 
+     return (
+         <>
++            <Plumagem />
++            <div className="koema-boas-vindas">
++                <BoasVindas />
++                <div>
+             <Form isHorizontal>
+                 <FormGroup
+                   className="anaconda-screen-selectors-container"
+@@ -262,6 +268,8 @@
+                     </FormGroup>
+                 )}
+             </Form>
++                </div>
++            </div>
+         </>
+     );
+ };
+--- a/src/components/installation/InstallationProgress.jsx
++++ b/src/components/installation/InstallationProgress.jsx
+@@ -24,6 +24,8 @@
+ import { EmptyStatePanel } from "cockpit-components-empty-state.jsx";
+ 
+ import { InstallationNonCriticalErrorDialog } from "./InstallationNonCriticalErrorDialog.jsx";
++import { Bia, SlidesDaInstalacao } from "../../koema/koema-componentes.jsx";
++
+ import { useAutoReboot } from "./useAutoReboot.js";
+ 
+ import "./InstallationProgress.scss";
+@@ -250,6 +252,13 @@
+ 
+     return (
+         <Flex direction={{ default: "column" }} className={SCREEN_ID + "-status " + SCREEN_ID + "-status-" + status}>
++            {status === "success" && (
++                <div className="koema-fim">
++                    <Bia className="koema-bia-fim" pose="pronto" />
++                    <p className="koema-bia-aviso" id={SCREEN_ID + "-bia-says"}>{_("Biá says: everything is ready.")}</p>
++                </div>
++            )}
++            {status === "danger" && <Bia className="koema-bia-fim" pose="ajuda" />}
+             <EmptyStatePanel
+               icon={icon}
+               isFullHeight
+@@ -264,7 +273,7 @@
+                       </Content>
+                       {currentProgressStep < PROGRESS_STEPS_DONE && (
+                           <>
+-                              <FlexItem spacer={{ default: "spacerXl" }} />
++                              <div className="koema-linha-progresso" role="presentation" />
+                               <ProgressStepper isCenterAligned>
+                                   {progressSteps.map((progressStep, index) => {
+                                       let variant = "pending";
+@@ -324,6 +333,7 @@
+               errorDialogData={errorDialogData}
+               onSubmitDecision={submitErrorDecision}
+             />
++            {!icon && <SlidesDaInstalacao />}
+         </Flex>
+     );
+ };
+--- a/src/components/Error.jsx
++++ b/src/components/Error.jsx
+@@ -19,6 +19,8 @@
+ 
+ import { OsReleaseContext } from "../contexts/Common.jsx";
+ 
++import { Bia } from "../koema/koema-componentes.jsx";
++
+ import "./Error.scss";
+ 
+ const _ = cockpit.gettext;
+@@ -99,6 +101,7 @@
+               titleIconVariant="danger"
+             />
+             <ModalBody>
++                <Bia className="koema-bia-modal" pose="ajuda" />
+                 <ExceptionInfo exception={exception} idPrefix={idPrefix} />
+                 <ReportAddress />
+             </ModalBody>

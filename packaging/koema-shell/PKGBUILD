@@ -1,8 +1,8 @@
 # Maintainer: Koema Project
-# Builds koema-shell from the KoemaDE release v0.1.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
+# Builds koema-shell from the KoemaDE release v0.2.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
 # the checksum once the tag exists; scripts/build-package.sh koema-shell runs it in an Arch container.
 pkgname=koema-shell
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='The Koema Shell: the bar, the Ilha, the launcher and the notifications of KoemaOS'
 arch=(x86_64)
@@ -14,6 +14,7 @@ license=(GPL-3.0-or-later)
 # no other data files than the translations (`.mo`, built from po/*.po): nothing else is installed.
 depends=(
   gdk-pixbuf2
+  glib-networking
   glib2
   glibc
   graphene
@@ -22,6 +23,7 @@ depends=(
   inter-font
   libgcc
   libpulse
+  libsoup3
   pango
   polkit
   shadow
@@ -31,12 +33,12 @@ makedepends=(cargo gettext git)
 # Rust's release build has no debug info to split out: no koema-shell-debug package.
 options=(!debug)
 optdepends=(
-  'koemawm: the window manager the Shell is a client of'
+  'koema-comp: the window manager the Shell is a client of'
   'mpv-mpris: the media widget for mpv'
 )
 # The KoemaDE release (a tag of koemaos/KoemaDE).
 source=("koema-$pkgver.tar.gz::https://github.com/koemaos/KoemaDE/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('2569cc179e8bf6b3d27c0fd08f9b787ae8f8a045b73ed13fa8f540abf84a8ed2')
+sha256sums=('ffda6a950e01b5d356fe0981698b8eaf509867077fdfeddd23d129fe6442ed2b')
 
 prepare() {
   # the release tarball unpacks into KoemaDE-<version>; the steps below work in koema/

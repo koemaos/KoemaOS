@@ -1,0 +1,77 @@
+diff -ruN a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+--- a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py	2026-12-13 05:54:35.638088321 -0300
++++ b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py	2026-12-13 05:55:04.481698481 -0300
+@@ -2,6 +2,7 @@
+ # Koema: what the copy of the archiso root leaves in the target (GPL-3.0-or-later).
+ #
+ import os
++import re
+ import shutil
+ 
+ from pyanaconda.anaconda_loggers import get_module_logger
+@@ -39,14 +40,23 @@
+     "usr/local/share/livecd-sound",
+ ]
+ 
+-# What the live's Koema session adds to open the installer: the shortcut and its script. The pin on
+-# the Barra de Tarefas is in the live user's home, which userdel removes below. The terminal (foot)
+-# stays: it is one of the system's applications (koemaos-aplicativos).
++# What the live's Koema session adds to open the installer: the shortcuts (the graphical one and the
++# text one), their icon and their script. The pin on the Barra de Tarefas is in the live user's home,
++# which userdel removes below. The terminal (foot) stays: it is one of the system's applications
++# (koemaos-aplicativos). /.buildstamp is what the installer reads to know it is a final release (the
++# anaconda-koema package puts it there at every boot of the live system, tmpfiles).
+ LIVE_ONLY_PATHS += [
+     "usr/share/applications/koemaos-instalar.desktop",
++    "usr/share/applications/koemaos-instalar-texto.desktop",
++    "usr/share/icons/hicolor/scalable/apps/koemaos-instalar.svg",
+     "usr/local/bin/koemaos-instalar",
++    ".buildstamp",
+ ]
+ 
++# The installer and the web service that shows its page: the installed system has no installer. They
++# leave through pacman, with the dependencies nothing else uses (pacman -Rns).
++INSTALLER_PACKAGES = ["anaconda-webui-koema", "anaconda-koema", "cockpit-storaged", "cockpit"]
++
+ # NVIDIA's package files: the copy leaves them out (rsync), this is for a copy that did not
+ LIVE_ONLY_PATHS += [
+     "usr/share/koemaos/pacotes-nvidia",
+@@ -78,6 +88,7 @@
+ 
+         self._remove_dangling_unit_links()
+         self._remove_live_user()
++        self._remove_installer()
+         self._remove_autologin_of_greetd()
+         self._set_up_services()
+         self._set_up_pacman()
+@@ -121,6 +132,30 @@
+         if rc:
+             raise PayloadInstallationError("Failed to remove the live user, userdel returned %s" % rc)
+ 
++    def _installed(self, names):
++        """Which of the packages are in the target's pacman database (entries are NAME-VERSION-RELEASE)."""
++        try:
++            entries = os.listdir(join_paths(self._sysroot, "var/lib/pacman/local"))
++        except OSError:
++            return []
++
++        return [name for name in names
++                if any(re.fullmatch(re.escape(name) + r"-[^-]+-[^-]+", entry) for entry in entries)]
++
++    def _remove_installer(self):
++        """The installed system does not keep the installer: take its packages out of the target."""
++        try:
++            packages = self._installed(INSTALLER_PACKAGES)
++            if not packages:
++                return
++
++            rc = execWithRedirect("pacman", ["-Rns", "--noconfirm"] + packages, root=self._sysroot)
++            if rc:
++                log.warning("Could not remove the installer from the installed system, pacman returned %s.", rc)
++        except Exception as e:  # pylint: disable=broad-except
++            # not fatal: an installer left on the disk harms nothing, a failed install does
++            log.warning("Could not remove the installer from the installed system: %s", e)
++
+     def _remove_autologin_of_greetd(self):
+         """The Koema image logs the live user in by [initial_session]; the installed system must not."""
+         path = join_paths(self._sysroot, "etc/greetd/koemaos.toml")

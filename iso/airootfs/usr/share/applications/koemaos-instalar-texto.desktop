@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Install KoemaOS (text mode)
+Name[pt_BR]=Instalar o KoemaOS (modo texto)
+Name[es]=Instalar KoemaOS (modo texto)
+Comment=Installs KoemaOS with the text interface, in a terminal window
+Comment[pt_BR]=Instala o KoemaOS pela interface de texto, numa janela de terminal
+Comment[es]=Instala KoemaOS con la interfaz de texto, en una ventana de terminal
+Exec=foot --app-id=koemaos-instalar-texto --title="Instalar o KoemaOS (modo texto)" --font=monospace:size=12 --window-size-chars=100x32 -e /usr/local/bin/koemaos-instalar --texto
+Icon=koemaos-instalar
+Terminal=false
+Categories=System;
+StartupWMClass=koemaos-instalar-texto

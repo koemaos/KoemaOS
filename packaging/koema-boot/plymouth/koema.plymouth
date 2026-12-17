@@ -1,0 +1,9 @@
+[Plymouth Theme]
+Name=KoemaOS
+Description=A Bia and a ring on the night of KoemaOS. Asks the disk passphrase in Portuguese.
+ModuleName=script
+Font=Inter 12
+
+[script]
+ImageDir=/usr/share/plymouth/themes/koema
+ScriptFile=/usr/share/plymouth/themes/koema/koema.script

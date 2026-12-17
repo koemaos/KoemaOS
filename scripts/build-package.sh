@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: scripts/build-package.sh <name>     (<name> is a folder of packaging/, e.g. koemawm)
+# Usage: scripts/build-package.sh <name>     (<name> is a folder of packaging/, e.g. koema-comp)
 # Builds packaging/<name>/PKGBUILD with makepkg, as a normal user, in an Arch container, from the
 # repository's committed HEAD; runs namcap on the PKGBUILD and the package; then installs the
 # package (pacman -U, which pulls its depends) in a clean Arch container and checks that every
@@ -12,6 +12,9 @@
 # (privileged, so a test can make a file-backed disk with losetup). The package is left in
 # ${XDG_CACHE_HOME:-~/.cache}/koema/pacotes/pkg/. Nothing is installed on this machine. Docker.
 set -eu
+# KOEMA_CPUSET (optional, e.g. 0-15 or 0,2,4) limits the cores of every container: it becomes --cpuset-cpus
+case "${KOEMA_CPUSET:-}" in *[!0-9,-]*) echo "KOEMA_CPUSET must be a list of cores like 0-15 or 0,2,4" >&2; exit 2 ;; esac
+cpuset=${KOEMA_CPUSET:+--cpuset-cpus=$KOEMA_CPUSET}
 
 name=${1:?usage: build-package.sh <name>}
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
@@ -47,7 +50,7 @@ git_common=$(cd "$repo_root" && cd "$(git rev-parse --git-common-dir)" && pwd) |
 # The kept clones follow the branch they were first made from (origin/HEAD), not the one built now:
 # a package would come out of an old branch and be refused below. So each is pointed at this branch.
 branch=$(git -C "$repo_root" symbolic-ref --quiet --short HEAD || true)
-docker run --rm \
+docker run --rm $cpuset \
     -e BRANCH="$branch" \
     -v "$git_common:$git_common:ro" \
     -e KOEMA_REPO=/repo -e CLEAN="$clean" -e NAME="$name" -e LOCAL="$(ls "$repo_root/packaging" | tr '\n' '|' | sed 's/|$//')" -e UID_GID="$(id -u):$(id -g)" \
@@ -56,6 +59,9 @@ docker run --rm \
     -v "$cache_dir:/cache" -v "$cache_dir/pacman:/var/cache/pacman/pkg" \
     -v "$repo_root:/repo:ro" \
     "$image" sh -ec '
+        # pacman leaves its download folders in the cache closed (mode 700, of the user alpm): given
+        # back to who called, who could not delete the cache otherwise
+        trap "chown -R $UID_GID /var/cache/pacman/pkg/download-* 2>/dev/null || true" EXIT
         cd "/cache/work/$NAME"
         deps=$(bash -c ". PKGBUILD; echo \"\${makedepends[@]}\" \"\${depends[@]}\"")
         # the Koema packages are local files, not in the repositories
@@ -108,9 +114,11 @@ imports=
 # a privileged container only for the packages whose tests need a loop device
 set --
 [ -d "$repo_root/packaging/$name/testes/instalado" ] && set -- --privileged -v "$repo_root/packaging/$name/testes/instalado:/testes:ro"
-docker run --rm "$@" -e PKG="/cache/pkg/$(basename "$pkg")" -e EXTRA="$extra" -e NAME="$name" -e IMPORTS="$imports" \
+docker run --rm $cpuset "$@" -e PKG="/cache/pkg/$(basename "$pkg")" -e EXTRA="$extra" -e NAME="$name" -e IMPORTS="$imports" -e UID_GID="$(id -u):$(id -g)" \
     -v "$cache_dir/pkg:/cache/pkg:ro" -v "$cache_dir/pacman:/var/cache/pacman/pkg" \
     archlinux:base sh -ec '
+        # as above: the download folders of the cache go back to who called
+        trap "chown -R $UID_GID /var/cache/pacman/pkg/download-* 2>/dev/null || true" EXIT
         # the image drops every locale; a pt_BR catalog test needs it
         sed -i "/^NoExtract  = usr\/share\/locale/a NoExtract  = !usr/share/locale/pt_BR/*" /etc/pacman.conf
         pacman -Syu --noconfirm
@@ -150,12 +158,12 @@ docker run --rm "$@" -e PKG="/cache/pkg/$(basename "$pkg")" -e EXTRA="$extra" -e
             echo "== system-resolved"; systemctl is-enabled systemd-resolved || true
             echo "== enabled user units"; systemctl --global list-unit-files --state=enabled --no-legend
         fi
-        if [ "$NAME" = koemawm ]; then
+        if [ "$NAME" = koema-comp ]; then
             XDG_RUNTIME_DIR=/tmp systemd-analyze --user --man=no verify /usr/lib/systemd/user/koema-session.target
             grep -q "^BindsTo=graphical-session.target" /usr/lib/systemd/user/koema-session.target
         fi
         if [ "$NAME" = koema-lock ]; then
-            # The PAM service is where the lock screen and koemaWM look, includes the
+            # The PAM service is where the lock screen and Koema Comp look, includes the
             # system stack, and that stack has pam_faillock; any argument is refused with 2
             f=/usr/lib/pam.d/koema-lock
             [ -f "$f" ] || { echo "no $f" >&2; exit 1; }
@@ -171,7 +179,7 @@ docker run --rm "$@" -e PKG="/cache/pkg/$(basename "$pkg")" -e EXTRA="$extra" -e
             for id in $(sed -n "s/^[^#=]*=//p" /usr/share/applications/mimeapps.list | sort -u); do
                 [ -f "/usr/share/applications/$id" ] || { echo "mimeapps.list names $id, not installed" >&2; exit 1; }
             done
-            for f in footclient foot-server qv4l2 qvidcap vim; do [ -f "/usr/share/applications/$f.desktop" ] || continue; grep -q "^NoDisplay=true" "/usr/share/applications/$f.desktop" || { echo "$f is not hidden" >&2; exit 1; }; done
+            for f in footclient foot-server qv4l2 qvidcap vim cups; do [ -f "/usr/share/applications/$f.desktop" ] || continue; grep -q "^NoDisplay=true" "/usr/share/applications/$f.desktop" || { echo "$f is not hidden" >&2; exit 1; }; done
             ! grep -q "^NoDisplay" /usr/share/applications/foot.desktop || { echo "foot itself is hidden" >&2; exit 1; }
             gio mime image/png | grep -q Loupe && gio mime application/zip | grep -q Roller && gio mime inode/directory | grep -q Nautilus \
                 && gio mime text/plain | grep -q TextEditor && gio mime x-scheme-handler/https | grep -q firefox \

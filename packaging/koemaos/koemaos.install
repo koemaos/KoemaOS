@@ -43,8 +43,8 @@ _keyring_off() {
 
 # PackageKit's alpm backend (pk-alpm-config.c, pk_alpm_config_configure_repos) does not
 # reset the SigLevel between repositories: the [koemaos] "SigLevel = Required" (the installer puts
-# it before [core]) leaks into [core] and [extra], so the Painel demands a .db.sig that Arch does
-# not publish. Saying the Arch default in those two sections stops the leak; pacman reads the same
+# it before [core]) leaks into [core], [extra] and [multilib], so the Painel demands a .db.sig that Arch does
+# not publish. Saying the Arch default in those sections stops the leak; pacman reads the same
 # line the same way, and the packages stay Required. Written once; the administrator keeps any edit.
 _pacman=etc/pacman.conf
 
@@ -52,8 +52,21 @@ _arch_sigs() {
     [ -f "$_pacman" ] || return 0
     awk 'want { want = 0; if ($0 !~ /^SigLevel/) print "SigLevel = Required DatabaseOptional" }
          { print }
-         /^\[(core|extra)\][ \t]*$/ { want = 1 }' "$_pacman" > "$_pacman.koemaos" \
+         /^\[(core|extra|multilib)\][ \t]*$/ { want = 1 }' "$_pacman" > "$_pacman.koemaos" \
         && cat "$_pacman.koemaos" > "$_pacman" && rm -f "$_pacman.koemaos"
+}
+
+# A password question that is closed (Cancelar, Esc) is no wrong password: without this, pam_unix's "there was no
+# answer" falls to pam_faillock's authfail and three of them lock the account for ten minutes. A password
+# that was given and is wrong (auth_err) still counts.
+_cancel_on() {
+    [ -f "$_pam" ] || return 0
+    sed -i '/^auth.*pam_unix\.so/s/\[success=1 default=bad\]/[success=1 authtok_err=die conv_err=die default=bad]/' "$_pam"
+}
+
+_cancel_off() {
+    [ -f "$_pam" ] || return 0
+    sed -i '/^auth.*pam_unix\.so/s/ authtok_err=die conv_err=die / /' "$_pam"
 }
 
 # Names ending in .local (a printer's, from the mDNS announcements) resolve through
@@ -72,6 +85,6 @@ _mdns_off() {
     sed -i 's/mdns_minimal \[NOTFOUND=return\] //' "$_nss"
 }
 
-post_install() { _pwquality_on; _keyring_on; _arch_sigs; _mdns_on; }
-post_upgrade() { _pwquality_on; _keyring_on; _arch_sigs; }
-post_remove() { _pwquality_off; _keyring_off; _mdns_off; }
+post_install() { _pwquality_on; _keyring_on; _cancel_on; _arch_sigs; _mdns_on; }
+post_upgrade() { _pwquality_on; _keyring_on; _cancel_on; _arch_sigs; }
+post_remove() { _pwquality_off; _keyring_off; _cancel_off; _mdns_off; }

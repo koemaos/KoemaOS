@@ -1,0 +1,56 @@
+# Maintainer: Koema Project
+# The face of the boot: the GRUB menu theme (with the Inter font made at build time), and the tool that
+# puts it where GRUB reads it and gives the menu entries their plain names. Made from this repository's
+# committed source (HEAD of the checkout, or KOEMA_REPO=<path or url>); scripts/build-package.sh koema-boot
+# runs it in an Arch container. Its own package, not part of koema-hw (drivers) or koemaos (the base):
+# it is what a person may remove to get the plain text menu, and it has its own dependencies (the font).
+pkgname=koema-boot
+pkgver=r0.0000000
+pkgrel=1
+pkgdesc="KoemaOS boot look: GRUB menu theme, plain entry names and the boot animation"
+arch=(any)
+url='https://github.com/koemaos/KoemaOS'
+license=(GPL-3.0-or-later)
+# grub: the tools the scripts call (grub-script-check) and the folder the theme goes in. gawk is not needed:
+# koema-boot uses only what POSIX awk has. plymouth: the animation and the hook of the boot image; mkinitcpio
+# reads the drop-in. inter-font: the text of the passphrase page is drawn with Inter.
+depends=(grub plymouth mkinitcpio inter-font)
+install=koema-boot.install
+backup=(etc/mkinitcpio.conf.d/55-koema-plymouth.conf)
+# inter-font: Inter.ttc, which grub-mkfont turns into the .pf2 fonts GRUB reads.
+makedepends=(git inter-font)
+source=("koema::git+file://${KOEMA_REPO:-$(realpath ../..)}")
+sha256sums=(SKIP)
+
+pkgver() {
+  cd koema
+  if git describe --long --tags >/dev/null 2>&1; then
+    git describe --long --tags | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+  else
+    printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+  fi
+}
+
+build() {
+  cd koema/packaging/koema-boot
+  ./monta-tema.sh /usr/share/fonts/inter/Inter.ttc "$srcdir/grub-tema"
+}
+
+package() {
+  cd koema/packaging/koema-boot
+  install -d "$pkgdir/usr/share/koema-boot"
+  cp -r "$srcdir/grub-tema" "$pkgdir/usr/share/koema-boot/grub"
+  find "$pkgdir/usr/share/koema-boot" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/share/koema-boot" -type f -exec chmod 644 {} +
+  install -Dm755 koema-boot "$pkgdir/usr/bin/koema-boot"
+  install -Dm644 koema-boot-tema.hook "$pkgdir/usr/share/libalpm/hooks/koema-boot-tema.hook"
+  # the boot animation: the theme, the drop-in of the boot image and the hook that remakes the image on an upgrade
+  d="$pkgdir/usr/share/plymouth/themes/koema"
+  install -d "$d"
+  install -m644 plymouth/koema.plymouth plymouth/koema.script plymouth/caixa.png plymouth/ponto.png \
+    plymouth/logo-2x.png plymouth/throbber-*.png "$d"
+  install -Dm644 55-koema-plymouth.conf "$pkgdir/etc/mkinitcpio.conf.d/55-koema-plymouth.conf"
+  install -Dm644 koema-boot-plymouth.hook "$pkgdir/usr/share/libalpm/hooks/koema-boot-plymouth.hook"
+  install -Dm644 OFL-Inter.txt "$pkgdir/usr/share/licenses/$pkgname/OFL-Inter.txt"
+  install -Dm644 ../../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

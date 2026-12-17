@@ -1,0 +1,4 @@
+# The installer reads /.buildstamp to know whether this is a final release (pyanaconda/core/product.py); a
+# package cannot ship a file in the root of the system, so it is copied from /usr/share/anaconda, where
+# it is not there yet (systemd's pacman hook runs this on install; the live system runs it at boot).
+C /.buildstamp 0644 root root - /usr/share/anaconda/buildstamp

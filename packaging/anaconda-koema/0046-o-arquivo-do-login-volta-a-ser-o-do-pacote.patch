@@ -1,0 +1,15 @@
+diff --git a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+index 52e5624..f612d04 100644
+--- a/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
++++ b/pyanaconda/modules/payloads/payload/live_os/archiso_cleanup.py
+@@ -167,6 +167,10 @@ class CleanLiveRootTask(Task):
+             for line in f:
+                 if line.startswith("["):
+                     skipping = line.strip() == "[initial_session]"
++                    # the blank line the image put before the section goes with it: the file is the
++                    # package's again, byte by byte, and pacman replaces it in an update
++                    if skipping and kept and not kept[-1].strip():
++                        kept.pop()
+                 if not skipping:
+                     kept.append(line)
+ 

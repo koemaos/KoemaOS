@@ -1,8 +1,8 @@
 #!/bin/sh
 # Usage: scripts/build-repo.sh [--test-key]
 # Builds the pacman repository koemaos in ${XDG_CACHE_HOME:-~/.cache}/koema/repo/x86_64/ from
-# the packages koemawm, koema-shell, koema-painel, koema-login, koema-lock, koema-hw, greetd-koema, koemaos,
-# koemaos-aplicativos, anaconda-koema, the ten python-* libraries of the installer and
+# the packages koema-comp, koema-shell, koema-painel, koema-loja, koema-login, koema-lock, koema-hw, koema-boot, greetd-koema, koemaos,
+# koemaos-aplicativos, anaconda-koema, anaconda-webui-koema, the ten python-* libraries of the installer and
 # koemaos-keyring. The -debug packages are skipped. Every package and the database are signed
 # (detached .sig, repo-add --sign). The public key is left beside it as koemaos.gpg (taken out of
 # the koemaos-keyring package, so it is the one that ships). Nothing is published.
@@ -11,13 +11,13 @@
 # scripts/build-package.sh for it; with the real key only when that version is not built yet, so a
 # published file never changes under its name). All the others it only COLLECTS, already built in
 # ${XDG_CACHE_HOME:-~/.cache}/koema/pacotes/pkg/: run scripts/build-package.sh <name> for each of
-# them first, and again after any change to its PKGBUILD or (for the six made from the project's
-# own source: koemawm, koema-shell, koema-painel, koema-login, koema-lock, koema-hw) after any new commit,
+# them first, and again after any change to its PKGBUILD or (for the eight made from the project's
+# own source: koema-comp, koema-shell, koema-painel, koema-loja, koema-login, koema-lock, koema-hw, koema-boot) after any new commit,
 # because their version names the commit. For each name it takes a built file only if the version
-# in its .PKGINFO is the one the PKGBUILD gives NOW (makepkg --printsrcinfo; for those six, the
+# in its .PKGINFO is the one the PKGBUILD gives NOW (makepkg --printsrcinfo; for those eight, the
 # short hash of HEAD alone, because makepkg resets their pkgrel to 1 when pkgver() changes it). If there is none it stops, naming the package, the version
 # wanted and the newest one found. It never takes "the newest file" of a name that is out of date,
-# with --test-key or without it. Those six are made from the committed HEAD, not from the working
+# with --test-key or without it. Those eight are made from the committed HEAD, not from the working
 # tree: uncommitted changes are not in them.
 # Needs docker and flock (util-linux) on this machine; gpg runs only in containers.
 #
@@ -69,6 +69,9 @@
 # script refuses and names the hook. A run that uses one prints MODO DE TESTE and marks the
 # repository as test. XDG_CACHE_HOME moves everything.
 set -eu
+# KOEMA_CPUSET (optional, e.g. 0-15 or 0,2,4) limits the cores of every container: it becomes --cpuset-cpus
+case "${KOEMA_CPUSET:-}" in *[!0-9,-]*) echo "KOEMA_CPUSET must be a list of cores like 0-15 or 0,2,4" >&2; exit 2 ;; esac
+cpuset=${KOEMA_CPUSET:+--cpuset-cpus=$KOEMA_CPUSET}
 
 repo_root=$(cd "$(dirname "$0")/.." && pwd -P)
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/koema"
@@ -113,7 +116,7 @@ done
 
 # runs a script in a container with a copy of the gpg home $1 (the folder itself is read-only)
 gpg_box() {
-    docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --ulimit core=0 \
+    docker run --rm $cpuset --network none --cap-drop ALL --security-opt no-new-privileges --ulimit core=0 \
         --user "$uid" --tmpfs /tmp:mode=1777,size=16m,noexec,nosuid -e HOME=/tmp -e GNUPGHOME=/tmp/gh \
         -v "$1:/gnupg-src:ro" "$image" sh -ec '
             mkdir -m 700 /tmp/gh
@@ -134,7 +137,7 @@ if [ -n "$test_key" ]; then
     gnupghome=$teste_dir
     if [ ! -d "$gnupghome" ]; then
         mkdir -m 700 "$gnupghome"
-        docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+        docker run --rm $cpuset --network none --cap-drop ALL --security-opt no-new-privileges \
             --user "$uid" -e GNUPGHOME=/gnupg -v "$gnupghome:/gnupg" \
             "$image" gpg --batch --quiet --passphrase '' \
             --quick-gen-key "$teste_uid" ed25519 sign never
@@ -258,7 +261,7 @@ if [ -n "${KOEMA_PACOTES_PRONTOS:-}" ]; then
 else
     if [ -n "$test_key" ]; then
         # the keyring package: the public key, its trust line, no revoked key
-        docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+        docker run --rm $cpuset --network none --cap-drop ALL --security-opt no-new-privileges \
             --user "$uid" --tmpfs /tmp:mode=1777,size=16m,noexec,nosuid -e HOME=/tmp -e GNUPGHOME=/tmp/gh -e KEY="$key" \
             -v "$gnupghome:/gnupg-src:ro" -v "$keyring:/keyring" "$image" sh -ec '
             mkdir -m 700 /tmp/gh
@@ -280,11 +283,11 @@ else
     # for each name: a built file whose .PKGINFO says that name AND the version the PKGBUILD gives
     # now (a build could leave another package under a name that sorts first, or an old version)
     safe "the packages folder" "$cache/pacotes/pkg"
-    names="koemawm koema-shell koema-painel koema-login koema-lock koema-hw greetd-koema koemaos koemaos-aplicativos koemaos-keyring anaconda-koema
+    names="koema-comp koema-shell koema-painel koema-loja koema-login koema-lock koema-hw koema-boot greetd-koema koemaos koemaos-aplicativos koemaos-keyring anaconda-koema anaconda-webui-koema
         python-blivet python-crypt-r python-iso639 python-langtable python-meh python-pid
         python-productmd python-requests-ftp python-simpleline python-xkbregistry"
     head=$(git -C "$repo_root" rev-parse --short=7 HEAD 2>/dev/null) || die "no commit in $repo_root: the packages made from the project's source are named after HEAD"
-    chosen=$(docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user "$uid" \
+    chosen=$(docker run --rm $cpuset --network none --cap-drop ALL --security-opt no-new-privileges --user "$uid" \
         --tmpfs /tmp:mode=1777 -e HOME=/tmp -e BUILDDIR=/tmp -e SRCDEST=/tmp -e PKGDEST=/tmp -e HEAD="$head" \
         -e NAMES="$names" -v "$cache/pacotes/pkg:/pkg:ro" -v "$repo_root/packaging:/pk:ro" "$image" sh -ec '
         for name in $NAMES; do
@@ -320,7 +323,7 @@ fi
 # one container run signs everything: the passphrase is asked once (pinentry-curses on the terminal)
 tty_flag=-i; [ ! -t 0 ] || tty_flag=-it
 pinentry=/usr/bin/pinentry-curses
-set -- docker run --rm --name "$cname" $tty_flag --network none --cap-drop ALL --security-opt no-new-privileges \
+set -- docker run --rm $cpuset --name "$cname" $tty_flag --network none --cap-drop ALL --security-opt no-new-privileges \
     --ulimit core=0 --user "$uid" --tmpfs /tmp:mode=1777,size=16m,noexec,nosuid -e HOME=/tmp -e GNUPGHOME=/tmp/gh \
     -e SPEC="$spec" -e TERM="${TERM:-xterm}" -v "$gnupghome:/gnupg-src:ro" -v "$novo:/repo"
 if [ -n "${KOEMA_PINENTRY_TESTE:-}" ]; then
@@ -349,7 +352,7 @@ fi
 
 # the check: a clean Arch container that trusts only the shipped public key, as a client would
 # (on the real path the packaged keyring must also be the committed files, byte for byte)
-set -- docker run --rm --network none -e PRIMARY="$key" -e SIGNER="$signer" -v "$novo:/repo:ro"
+set -- docker run --rm $cpuset --network none -e PRIMARY="$key" -e SIGNER="$signer" -v "$novo:/repo:ro"
 if [ -z "${KOEMA_PACOTES_PRONTOS:-}" ]; then set -- "$@" -v "$keyring:/kr:ro"; fi
 "$@" archlinux:base sh -ec '
     pacman-key --init >/dev/null 2>&1

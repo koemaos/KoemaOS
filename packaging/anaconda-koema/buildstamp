@@ -1,0 +1,4 @@
+# What the installer reads of /.buildstamp (pyanaconda/core/product.py): IsFinal=True makes the Web UI
+# show no "Pre-release" label. Product and Version are left to the installer's own defaults.
+[Main]
+IsFinal=True

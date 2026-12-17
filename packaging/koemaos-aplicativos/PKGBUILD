@@ -6,7 +6,7 @@
 # koemaos-aplicativos builds it and checks it in an Arch container.
 pkgname=koemaos-aplicativos
 pkgver=0.1.0
-pkgrel=5
+pkgrel=8
 pkgdesc='KoemaOS: the applications of the installed system (foot, Nautilus, Firefox, Text Editor, Loupe, File Roller)'
 arch=(any)
 url='https://github.com/koemaos/KoemaOS'
@@ -19,7 +19,10 @@ depends=(
   loupe
   file-roller
   firefox
+  firefox-i18n-pt-br
+  firefox-i18n-es-mx
   xdg-utils
+  perl-file-mimeinfo
   zip
   unzip
   7zip
@@ -32,10 +35,10 @@ source=(
   koemaos-hide-launchers.sh
 )
 sha256sums=(
-  a216f9ee1944fdce9ddd1bb8296524109ac51f51dfd49e5290d086bb57266799
+  ff3f9d76944e25816203dddf6819696eab0cc6c8c4463d244cc542b28a45737d
   901438036af30411aac1cd6c444c7fbc3be916b01e67e96ffba0b3140a64ab5b
-  6339881ba243448ca5a2535f2c6b9bb7277020a6f8ca7f3afb02286664d6a247
-  91f3c9c5c55e2012dcdce5627004e49e5c1f51f3a1299820a00e3ce66fb7fa52
+  d6f0bb1a431f213bfcd4a447308f918906bb176586a6c43417da7ecab2dda530
+  b4106ba1d176d9a191e16d38e78d17e67e09523a6e246e1544386caabac65fb1
 )
 
 package() {

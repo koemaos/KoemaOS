@@ -1,0 +1,37 @@
+--- a/src/index.html
++++ b/src/index.html
+@@ -22,6 +22,7 @@
+     <meta name="description" content="">
+     <meta name="viewport" content="width=device-width, initial-scale=1">
+ 
++    <link rel="icon" type="image/svg+xml" href="koema/koema-instalador.svg">
+     <link rel="stylesheet" href="index.css">
+     <link rel="stylesheet" href="../../static/branding.css">
+ 
+--- a/src/components/app.scss
++++ b/src/components/app.scss
+@@ -4,8 +4,8 @@
+  */
+ @import "page";
+ 
+-// FIXME: Make this automatically distro-specific
+-@import "../branding/fedora";
++// the look of KoemaOS (the identity, over PatternFly's variables)
++@import "../koema/koema-visual";
+ 
+ // Copied from cockpit/pkg/lib/page.scss instead of including it in its entirety:
+ // Let PF4 handle the scrolling through page component otherwise we might get double scrollbar
+--- a/src/components/AnacondaHeader.jsx
++++ b/src/components/AnacondaHeader.jsx
+@@ -36,9 +36,9 @@
+     }, [onCritFail]);
+ 
+     return (
+-        <PageSection hasBodyWrapper={false}>
++        <PageSection className="koema-cabecalho" hasBodyWrapper={false}>
+             <Flex spaceItems={{ default: "spaceItemsSm" }} alignItems={{ default: "alignItemsCenter" }}>
+-                <div className="logo" />
++                <img alt="KoemaOS" className="koema-logo" src="koema/logo-horizontal-escuro.svg" />
+                 <Content>
+                     <Content component="h1">{title}</Content>
+                 </Content>

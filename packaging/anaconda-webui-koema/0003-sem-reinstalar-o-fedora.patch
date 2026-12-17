@@ -1,0 +1,213 @@
+diff -ruN a/src/components/storage/scenarios/index.js b/src/components/storage/scenarios/index.js
+--- a/src/components/storage/scenarios/index.js	2026-09-15 11:24:38.000000000 -0300
++++ b/src/components/storage/scenarios/index.js	2026-12-13 05:52:51.942169939 -0300
+@@ -6,7 +6,6 @@
+ 
+ import { scenario as scenarioEraseAll } from "./erase-all/index.js";
+ import { scenario as scenarioMountPointMapping } from "./mount-point-mapping/index.js";
+-import { scenario as scenarioReinstallFedora } from "./reinstall-fedora/index.js";
+ import {
+     scenario as scenarioConfiguredStorage,
+     scenarioKickstart as scenarioConfiguredStorageKickstart,
+@@ -14,7 +13,6 @@
+ import { scenario as scenarioUseFreeSpace } from "./use-free-space/index.js";
+ 
+ export const useScenariosAvailability = () => {
+-    const scenarioReinstallFedoraAvailability = scenarioReinstallFedora.getAvailability();
+     const scenarioUseFreeSpaceAvailability = scenarioUseFreeSpace.getAvailability();
+     const scenarioEraseAllAvailability = scenarioEraseAll.getAvailability();
+     const scenarioMountPointMappingAvailability = scenarioMountPointMapping.getAvailability();
+@@ -28,7 +26,6 @@
+             [scenarioConfiguredStorageKickstart.id]: scenarioConfiguredStorageKickstartAvailability,
+             [scenarioEraseAll.id]: scenarioEraseAllAvailability,
+             [scenarioMountPointMapping.id]: scenarioMountPointMappingAvailability,
+-            [scenarioReinstallFedora.id]: scenarioReinstallFedoraAvailability,
+             [scenarioUseFreeSpace.id]: scenarioUseFreeSpaceAvailability,
+         });
+     }, [
+@@ -36,7 +33,6 @@
+         scenarioConfiguredStorageKickstartAvailability,
+         scenarioEraseAllAvailability,
+         scenarioMountPointMappingAvailability,
+-        scenarioReinstallFedoraAvailability,
+         scenarioUseFreeSpaceAvailability,
+     ]);
+ 
+@@ -48,7 +44,6 @@
+ };
+ 
+ export const scenarios = [
+-    scenarioReinstallFedora,
+     scenarioUseFreeSpace,
+     scenarioEraseAll,
+     scenarioMountPointMapping,
+diff -ruN a/src/components/storage/scenarios/reinstall-fedora/index.js b/src/components/storage/scenarios/reinstall-fedora/index.js
+--- a/src/components/storage/scenarios/reinstall-fedora/index.js	2026-09-15 11:24:38.000000000 -0300
++++ b/src/components/storage/scenarios/reinstall-fedora/index.js	1969-12-31 21:00:00.000000000 -0300
+@@ -1,27 +0,0 @@
+-/*
+- * Copyright (C) 2025 Red Hat, Inc.
+- * SPDX-License-Identifier: LGPL-2.1-or-later
+- */
+-
+-import cockpit from "cockpit";
+-
+-import { useAvailabilityHomeReuse } from "./ReinstallFedora.jsx";
+-
+-const _ = cockpit.gettext;
+-
+-/**
+- * @description Reinstalls Fedora while preserving your existing home directory and user data.
+- * Use when you want to refresh your Fedora installation while keeping all your personal files
+- * and settings. This option only appears when exactly one existing Fedora system is detected
+- * and the system has only the default mount points.
+- */
+-export const scenario = {
+-    buttonVariant: "danger",
+-    getAvailability: useAvailabilityHomeReuse,
+-    getButtonLabel: () => _("Reinstall Fedora"),
+-    getDetail: () => _("Replace current installation, but keep files in home."),
+-    getLabel: () => _("Reinstall Fedora"),
+-    id: "home-reuse",
+-    // CLEAR_PARTITIONS_NONE = 0
+-    initializationMode: 0,
+-};
+diff -ruN a/src/components/storage/scenarios/reinstall-fedora/ReinstallFedora.jsx b/src/components/storage/scenarios/reinstall-fedora/ReinstallFedora.jsx
+--- a/src/components/storage/scenarios/reinstall-fedora/ReinstallFedora.jsx	2026-09-15 11:24:38.000000000 -0300
++++ b/src/components/storage/scenarios/reinstall-fedora/ReinstallFedora.jsx	1969-12-31 21:00:00.000000000 -0300
+@@ -1,135 +0,0 @@
+-/*
+- * Copyright (C) 2024 Red Hat, Inc.
+- * SPDX-License-Identifier: LGPL-2.1-or-later
+- */
+-
+-import { useContext, useEffect, useState } from "react";
+-
+-import { getAutopartReuseDBusRequest } from "../../../../apis/storage_partitioning.js";
+-
+-import { debug as loggerDebug } from "../../../../helpers/log.js";
+-import {
+-    bootloaderTypes,
+-    hasReusableFedoraWithWindowsOS,
+-    isCompleteOSOnDisks,
+-} from "../../../../helpers/storage.js";
+-import { AvailabilityState } from "../helpers.js";
+-
+-import { StorageContext } from "../../../../contexts/Common.jsx";
+-
+-import {
+-    useHomeReuseOptions,
+-    useOriginalDevices,
+-    useOriginalExistingSystems,
+-} from "../../../../hooks/Storage.jsx";
+-
+-const debug = loggerDebug.bind(null, "home reuse:");
+-
+-export const useAvailabilityHomeReuse = () => {
+-    const [scenarioAvailability, setScenarioAvailability] = useState();
+-    const devices = useOriginalDevices();
+-    const { diskSelection } = useContext(StorageContext);
+-    const selectedDisks = diskSelection.selectedDisks;
+-    const originalExistingSystems = useOriginalExistingSystems();
+-    const { reuseEFIPart, scheme } = useHomeReuseOptions();
+-
+-    useEffect(() => {
+-        const availability = new AvailabilityState();
+-        let reusedOS = null;
+-        const autopartScheme = scheme;
+-
+-        availability.hidden = false;
+-        availability.available = !!selectedDisks.length;
+-
+-        const getUnknownMountPoints = (scheme, existingOS) => {
+-            const reuseRequest = getAutopartReuseDBusRequest({ reuseEFIPart, scheme });
+-            const isBootloader = (device) => bootloaderTypes.includes(devices[device].formatData.type.v);
+-            // Ignore bootloader device mount points, they have special handling
+-            const existingMountPoints = Object.entries(existingOS["mount-points"].v)
+-                    .filter(mp => !isBootloader(mp[1]))
+-                    .map((mp) => mp[0]);
+-
+-            const managedMountPoints = reuseRequest["reformatted-mount-points"].v
+-                    .concat(reuseRequest["reused-mount-points"].v, reuseRequest["removed-mount-points"].v);
+-
+-            const unknownMountPoints = existingMountPoints.filter(i => !managedMountPoints.includes(i));
+-            return unknownMountPoints;
+-        };
+-
+-        // Check that exactly one Linux OS is present and it is Fedora Linux
+-        // (Stronger check for mountpoints uniqueness is in the backend
+-        const linuxSystems = originalExistingSystems.filter(osdata => osdata["os-name"].v.includes("Linux"))
+-                .filter(osdata => isCompleteOSOnDisks(devices, selectedDisks, osdata));
+-        if (linuxSystems.length === 0) {
+-            availability.available = false;
+-            availability.hidden = true;
+-            debug("No existing Linux system found.");
+-        } else if (linuxSystems.length > 1) {
+-            availability.available = false;
+-            availability.hidden = true;
+-            debug("Multiple existing Linux systems found.");
+-        } else {
+-            reusedOS = linuxSystems[0];
+-            if (!linuxSystems.some(osdata => osdata["os-name"].v.includes("Fedora"))) {
+-                availability.available = false;
+-                availability.hidden = true;
+-                debug("No existing Fedora Linux system found.");
+-            }
+-        }
+-
+-        // Check that no other than Linux system (Windows, MacOS) is found
+-        const allSystems = originalExistingSystems.filter(osdata => isCompleteOSOnDisks(devices, selectedDisks, osdata));
+-        if (allSystems.length > linuxSystems.length) {
+-            availability.available = false;
+-            availability.hidden = true;
+-            debug("Non-linux existing systems found.");
+-        }
+-
+-        // Allow for a reusable Fedora with Windows system along
+-        if (hasReusableFedoraWithWindowsOS(devices, selectedDisks, originalExistingSystems)) {
+-            availability.available = true;
+-            availability.hidden = false;
+-            debug("Reusable Fedora with a Windows system along found.");
+-        }
+-
+-        debug(`Default scheme is ${autopartScheme}.`);
+-        if (reusedOS) {
+-            // Check that required autopartitioning scheme matches reused OS.
+-            // Check just "/home". To be more generic we could check all reused devices except bootloader
+-            // (as the backend).
+-            const homeDevice = reusedOS["mount-points"].v["/home"];
+-            const homeDeviceType = devices[homeDevice]?.type.v;
+-            const requiredSchemeTypes = {
+-                BTRFS: "btrfs subvolume",
+-                LVM: "lvmlv",
+-                LVM_THINP: "lvmthinlv",
+-                PLAIN: "partition",
+-                STRATIS: "stratis filesystem",
+-            };
+-            if (homeDeviceType !== requiredSchemeTypes[autopartScheme]) {
+-                availability.available = false;
+-                availability.hidden = true;
+-                debug(`No reusable existing Linux system found, reused devices must have ${requiredSchemeTypes[autopartScheme]} type`);
+-            }
+-        }
+-
+-        if (reusedOS) {
+-            // Check that existing system does not have mountpoints unexpected
+-            // by the required autopartitioning scheme
+-            const unknownMountPoints = getUnknownMountPoints(autopartScheme, reusedOS);
+-            if (unknownMountPoints.length > 0) {
+-                availability.available = false;
+-                availability.hidden = true;
+-                debug(`Unknown existing mountpoints found ${unknownMountPoints}`);
+-            }
+-        }
+-
+-        // TODO checks:
+-        // - luks - partitions are unlocked - enforce? allow opt-out?
+-        // - size ?
+-
+-        setScenarioAvailability(availability);
+-    }, [devices, originalExistingSystems, reuseEFIPart, selectedDisks, scheme]);
+-
+-    return scenarioAvailability;
+-};

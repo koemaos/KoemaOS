@@ -303,7 +303,7 @@ mkroot() { # mkroot <folder>: a copy of the scripts and a keyring folder (commit
         v=1; [ "$n" != python-pid ] || v=2
         printf 'pkgname=%s\npkgver=%s\npkgrel=1\npkgdesc=t\narch=(any)\nlicense=(GPL-3.0-or-later)\n' "$n" "$v" > "$r/packaging/$n/PKGBUILD"
         # pkgrel 3 in these: makepkg sets it back to 1 in the built file, and the commit alone must decide
-        case $n in koemawm | koema-shell | koema-painel | koema-login | koema-lock | koema-hw) sed -i 's/^pkgrel=1/pkgrel=3/' "$r/packaging/$n/PKGBUILD"; echo 'pkgver() { :; }' >> "$r/packaging/$n/PKGBUILD" ;; esac
+        case $n in koema-comp | koema-shell | koema-painel | koema-loja | koema-login | koema-lock | koema-hw) sed -i 's/^pkgrel=1/pkgrel=3/' "$r/packaging/$n/PKGBUILD"; echo 'pkgver() { :; }' >> "$r/packaging/$n/PKGBUILD" ;; esac
     done
     cat > "$r/scripts/build-package.sh" <<'EOF'
 #!/bin/sh
@@ -341,16 +341,16 @@ for n in $NAMES; do
 done
 hdr outro 9999 > PKGBUILD
 PKGDEST=/tmp/x BUILDDIR=/tmp/b makepkg --nodeps --force >/dev/null 2>&1
-cp /tmp/x/outro-9999-1-any.pkg.tar.zst /w/xdg2/koema/pacotes/pkg/koemawm-9999-1-any.pkg.tar.zst
+cp /tmp/x/outro-9999-1-any.pkg.tar.zst /w/xdg2/koema/pacotes/pkg/koema-comp-9999-1-any.pkg.tar.zst
 { hdr python-pid 2; echo 'package() { mkdir -p "$pkgdir/usr/share/t"; echo 2 > "$pkgdir/usr/share/t/python-pid"; }'; } > PKGBUILD
 PKGDEST=/w/xdg2/koema/pacotes/pkg BUILDDIR=/tmp/b makepkg --nodeps --force >/dev/null 2>&1
 EOF
 docker run --rm --user "$uid" --tmpfs /tmp:mode=1777 -e HOME=/tmp -e NAMES="$names" -v "$W:/w" "$image" sh /w/mk18.sh
-# the six packages made from the project source are named after the HEAD of the root they are for
+# the seven packages made from the project source are named after the HEAD of the root they are for
 cat > "$W/mkgit.sh" <<'EOF'
 set -e
 mkdir /tmp/w; cd /tmp/w
-for n in koemawm koema-shell koema-painel koema-login koema-lock koema-hw; do
+for n in koema-comp koema-shell koema-painel koema-loja koema-login koema-lock koema-hw; do
     rm -f /w/$XD/koema/pacotes/pkg/$n-1-1-any.pkg.tar.zst /w/$XD/koema/pacotes/pkg/$n-r*
     printf 'pkgname=%s\npkgver=r1.%s\npkgrel=1\npkgdesc=t\narch=(any)\nlicense=(GPL-3.0-or-later)\n' "$n" "$H" > PKGBUILD
     echo 'package() { mkdir -p "$pkgdir/usr/share/t"; echo $pkgname > "$pkgdir/usr/share/t/$pkgname"; }' >> PKGBUILD
@@ -408,7 +408,7 @@ ptyrun() { # ptyrun <script> <log>: the real path on a terminal; the passphrase 
 }
 if ptyrun "$r1" "$W/real1.log"; then ok "the real path on a terminal built (one passphrase typed)"; else no "the real path on a terminal built"; tail -c 1500 "$W/real1.log"; fi
 check "the real build is marked real with the primary's fingerprint" grep -qx "real $fpr" "$c2/repo/.kind"
-check "a planted look-alike was skipped and the older version of python-pid left out" sh -c "grep -a -q 'skipped .*koemawm-9999' '$W/real1.log' && ls '$c2/repo/x86_64' | grep -q python-pid-2-1 && ! ls '$c2/repo/x86_64' | grep -q python-pid-1-1"
+check "a planted look-alike was skipped and the older version of python-pid left out" sh -c "grep -a -q 'skipped .*koema-comp-9999' '$W/real1.log' && ls '$c2/repo/x86_64' | grep -q python-pid-2-1 && ! ls '$c2/repo/x86_64' | grep -q python-pid-1-1"
 check "the planted package is not in the repository" sh -c "! ls '$c2/repo/x86_64' | grep -q 9999"
 check "the real repository installs in a clean container" install_test "$c2/repo" koemaos-aplicativos
 real_a=$(snap "$c2" repo)
@@ -438,10 +438,10 @@ elif grep -a -q 'python-xkbregistry: no built package has the version the PKGBUI
 else no "real path: a stale package (log: $(tail -c 300 "$W/stale1.log"))"; fi
 check "real path: the stale refusal left repo as it was" test "$(snap "$c2" repo)" = "$c2_before"
 tgit root1 checkout -q -- packaging
-# a package file built from an older commit than HEAD (one more commit: the six are now out of date)
+# a package file built from an older commit than HEAD (one more commit: the seven are now out of date)
 tgit root1 commit -q --allow-empty -m novo
 if ptyrun "$r1" "$W/stale2.log"; then no "real path: a package built from an older commit is refused (it ran)"
-elif grep -a -q "koemawm: no built package has the version the PKGBUILD gives now (r<N>.$(git -C "$W/root1" rev-parse --short=7 HEAD)-<any release>)" "$W/stale2.log"; then ok "real path: a package built from an older commit is refused, naming it"
+elif grep -a -q "koema-comp: no built package has the version the PKGBUILD gives now (r<N>.$(git -C "$W/root1" rev-parse --short=7 HEAD)-<any release>)" "$W/stale2.log"; then ok "real path: a package built from an older commit is refused, naming it"
 else no "real path: an old commit (log: $(tail -c 300 "$W/stale2.log"))"; fi
 mkgit xdg2 root1
 if ptyrun "$r1" "$W/stale3.log"; then ok "real path: the packages named after the new HEAD pass"; else no "real path: the packages named after the new HEAD pass"; tail -c 800 "$W/stale3.log"; fi
@@ -467,7 +467,7 @@ else no "--test-key: a stale package (log: $(tail -3 "$W/t5.log"))"; fi
 sed -i 's/^pkgrel=2/pkgrel=1/' "$W/root2/packaging/python-pid/PKGBUILD"
 tgit root2 commit -q --allow-empty -m novo
 if env XDG_CACHE_HOME="$W/xdg3" sh "$W/root2/scripts/build-repo.sh" --test-key < /dev/null > "$W/t6.log" 2>&1; then no "--test-key: a package built from an older commit is refused (it ran)"
-elif grep -q 'koemawm: no built package has the version the PKGBUILD gives now' "$W/t6.log"; then ok "--test-key: a package built from an older commit is refused, naming it"
+elif grep -q 'koema-comp: no built package has the version the PKGBUILD gives now' "$W/t6.log"; then ok "--test-key: a package built from an older commit is refused, naming it"
 else no "--test-key: an old commit (log: $(tail -3 "$W/t6.log"))"; fi
 mkgit xdg3 root2
 if env XDG_CACHE_HOME="$W/xdg3" sh "$W/root2/scripts/build-repo.sh" --test-key < /dev/null > "$W/t7.log" 2>&1; then ok "--test-key: the matching versions pass"; else no "--test-key: the matching versions pass"; tail -5 "$W/t7.log"; fi

@@ -1,6 +1,7 @@
 koemaos
 koemaos-keyring
 anaconda-koema
+anaconda-webui-koema
 btrfs-progs
 dosfstools
 e2fsprogs
@@ -14,3 +15,8 @@ lvm2
 os-prober
 ntfsprogs
 ntfs-3g
+# small and free video drivers: koema-hw then has something to install only for NVIDIA's proprietary driver and Broadcom's Wi-Fi
+vulkan-intel
+vulkan-radeon
+vulkan-nouveau
+intel-media-driver

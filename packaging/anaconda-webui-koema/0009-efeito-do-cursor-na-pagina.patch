@@ -1,0 +1,19 @@
+--- a/src/index.js
++++ b/src/index.js
+@@ -12,6 +12,7 @@
+ import { convertToCockpitLang } from "./helpers/language.js";
+ 
+ import { ApplicationWithErrorBoundary } from "./components/app.jsx";
++import { iniciarAlvo } from "./koema/koema-alvo.js";
+ 
+ import "./components/app.scss";
+ import "../pkg/lib/patternfly/patternfly-6-cockpit.scss";
+@@ -25,6 +26,8 @@
+ import "../pkg/lib/patternfly/patternfly-6-overrides.scss";
+ 
+ document.addEventListener("DOMContentLoaded", function () {
++    // the cursor effect of KoemaOS: an ornament, it never breaks the page
++    try { iniciarAlvo() } catch (e) { /* the page works the same without it */ }
+     cockpit.transport.wait(() => cockpit.hint("ignore_transport_health_check", { data: true }));
+     // the <title translate> of index.html (nothing else in the page is marked)
+     cockpit.translate();

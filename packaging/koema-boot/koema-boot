@@ -1,0 +1,151 @@
+#!/bin/sh
+# koema-boot: the two things the boot menu of KoemaOS needs done after grub-mkconfig and after
+# the package changes. (GPL-3.0-or-later)
+#
+#   koema-boot grub-tema [--raiz DIR]
+#       copies the GRUB theme from /usr/share/koema-boot/grub to DIR/boot/grub/themes/koema, where GRUB
+#       reads it in every layout (btrfs or ext4 root, separate /boot, encrypted root, BIOS or UEFI:
+#       /boot/grub is where grub.cfg and the modules are, so wherever GRUB can read one it reads the
+#       other). Without DIR/boot/grub there is nothing to do and nothing is done. The copy is made
+#       beside the old one and swapped in, so a power cut leaves the old theme or the new, never half.
+#
+#   koema-boot grub-cfg [--idioma pt|en|es] [grub.cfg]
+#       does two things to the menu grub-mkconfig made. (1) The lines that load the theme go inside a
+#       test that the theme file is there: without it GRUB prints errors and WAITS FOR A KEY before
+#       showing the menu (seen in a virtual machine), and an unattended boot would stop. (2) Only the
+#       TITLES change (and the firmware entry gets an icon class): "KoemaOS Linux, with Linux linux" becomes "KoemaOS", "UEFI Firmware
+#       Settings" becomes "Configurações do firmware", "Windows Boot Manager (on /dev/nvme0n1p1)"
+#       becomes "Windows Boot Manager". The ids, the order, the bodies and the number of entries
+#       are not touched: grub.cfg is replaced only if the new file has the same ids in the same
+#       order, the same number of lines and passes grub-script-check. Anything else leaves the
+#       file as grub-mkconfig made it (English titles, a working menu). Nothing in the system uses a
+#       title as a key: GRUB_DEFAULT is an index and every other thing goes by id.
+set -eu
+
+tema() {
+    raiz=
+    while [ $# -gt 0 ]; do
+        case $1 in --raiz) raiz=${2:?}; shift 2 ;; *) echo "koema-boot: $1?" >&2; exit 2 ;; esac
+    done
+    from=$raiz/usr/share/koema-boot/grub
+    base=$raiz/boot/grub
+    [ -d "$from" ] || { echo "koema-boot: no theme in $from" >&2; exit 1; }
+    [ -d "$base" ] || exit 0
+    mkdir -p "$base/themes"
+    novo=$base/themes/.koema.novo
+    rm -rf "$novo"
+    cp -r "$from" "$novo"
+    rm -rf "$base/themes/.koema.velho"
+    [ ! -e "$base/themes/koema" ] || mv "$base/themes/koema" "$base/themes/.koema.velho"
+    # the one the menu reads is theme.txt: the language of the system, which only differs in two lines
+    KOEMA_RAIZ=$raiz
+    lang=$(idioma)
+    [ "$lang" = pt ] || [ ! -f "$novo/theme-$lang.txt" ] || cp "$novo/theme-$lang.txt" "$novo/theme.txt"
+    mv "$novo" "$base/themes/koema"
+    rm -rf "$base/themes/.koema.velho"
+}
+
+idioma() { # the language of the system: /etc/locale.conf first (the installer's own environment is not it)
+    l=
+    [ -r "${KOEMA_RAIZ:-}/etc/locale.conf" ] && l=$(sed -n 's/^LANG=//p' "${KOEMA_RAIZ:-}/etc/locale.conf" | head -n 1 | tr -d '"')
+    [ -n "$l" ] || l=${KOEMA_IDIOMA:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}
+    case $l in pt*) echo pt ;; es*) echo es ;; *) echo en ;; esac
+}
+
+ajusta() {
+    lang=
+    while [ $# -gt 0 ]; do
+        case $1 in --idioma) lang=${2:?}; shift 2 ;; *) break ;; esac
+    done
+    cfg=${1:-/boot/grub/grub.cfg}
+    [ -f "$cfg" ] || exit 0
+    [ -n "$lang" ] || lang=$(KOEMA_RAIZ= idioma)
+    novo=$cfg.koema-novo
+    trap 'rm -f "$novo"' EXIT
+    LC_ALL=C awk -v lang="$lang" -v q="'" '
+    function cap(t,   w, r, n, i) { # at most 52 bytes, cut at a space, "…" at the end
+        if (length(t) <= 52) return t
+        r = ""; n = split(t, w, " ")
+        for (i = 1; i <= n; i++) { if (length(r (r == "" ? "" : " ") w[i]) > 50) break; r = r (r == "" ? "" : " ") w[i] }
+        if (r == "") r = substr(t, 1, 50)
+        return r "…"
+    }
+    function seguro() { return lang == "pt" ? "vídeo seguro" : lang == "es" ? "vídeo seguro" : "safe video" }
+    function teste() { return lang == "pt" ? "teste do driver" : lang == "es" ? "prueba del controlador" : "driver test" }
+    function outro() { return lang == "pt" ? "Outro KoemaOS" : lang == "es" ? "Otro KoemaOS" : "Another KoemaOS" }
+    function firmware() { return lang == "pt" ? "Configurações do firmware" : lang == "es" ? "Configuración del firmware" : "Firmware settings" }
+    function reserva() { return lang == "pt" ? "initramfs reserva" : lang == "es" ? "initramfs de reserva" : "fallback initramfs" }
+    function kern(k) { return (k == "linux" || k == "") ? "" : " (" k ")" }
+    function novo_titulo(t, linha,   k, s, m) {
+        curkind = ""
+        if (index(linha, q "uefi-firmware" q)) { curkind = "fw"; return firmware() }
+        if (t ~ /^KoemaOS Linux, with Linux /) {
+            k = substr(t, 27); s = ""
+            if (k ~ / \(.*\)$/) { s = k; sub(/^.* \(/, "", s); sub(/\)$/, "", s); sub(/ \(.*\)$/, "", k) }
+            if (s ~ /fallback/) s = reserva()
+            if (s ~ /^booster/) s = "booster"
+            m = k == "linux" ? "" : k
+            if (s != "") m = (m == "" ? s : m ", " s)
+            return "KoemaOS" (m == "" ? "" : " (" m ")")
+        }
+        if (t ~ /^KoemaOS: vídeo seguro \(.*\)$/) { k = t; sub(/^[^(]*\(/, "", k); sub(/\)$/, "", k); return "KoemaOS: " seguro() kern(k) }
+        if (t ~ /^KoemaOS: teste do driver \(.*\)$/) { k = t; sub(/^[^(]*\(/, "", k); sub(/\)$/, "", k); return "KoemaOS: " teste() kern(k) }
+        if (t ~ /^Another KoemaOS \(EFI\//) { sub(/^Another KoemaOS/, outro(), t); return t }
+        if (linha ~ /osprober-/ || linha ~ /koema-outro-linux-/) {
+            curkind = "os"
+            sub(/ \((on|em|en|sur|auf) \/dev\/[^)]*\)$/, "", t)
+            return t
+        }
+        return t
+    }
+    { l[NR] = $0 }
+    END {
+        for (i = 1; i <= NR; i++) {
+            s = l[i]
+            if (match(s, "^[ \t]*menuentry " q "[^" q "]*" q)) {
+                m = substr(s, 1, RLENGTH); k = index(m, q)
+                t = substr(m, k + 1, RLENGTH - k - 1)
+                n[i] = cap(novo_titulo(t, s)); kind[i] = curkind; o[i] = t; p[i] = substr(m, 1, k); r[i] = substr(s, RLENGTH + 1); e[i] = 1
+                if (kind[i] == "os") cont[n[i]]++
+            }
+        }
+        # the theme: `insmod gfxmenu` ... `set theme=X` ... `export theme` go inside `if [ -f X ]`
+        for (i = 1; i <= NR; i++) if (l[i] ~ /^[ \t]*set theme=/) { x = l[i]; sub(/^[ \t]*set theme=/, "", x); at = i; break }
+        for (i = 1; i <= NR; i++) if (l[i] ~ /# koema-boot$/) guardado = 1
+        if (at && !guardado) {
+            for (i = at; i > at - 12 && i > 0; i--) if (l[i] ~ /^[ \t]*insmod gfxmenu[ \t]*$/) { ini = i; break }
+            for (i = at; i < at + 4 && i <= NR; i++) if (l[i] ~ /^[ \t]*export theme[ \t]*$/) { fim = i; break }
+            if (ini && fim && x !~ ("[ \t" q "\"]")) {
+                l[ini] = "if [ -f " x " ]; then # koema-boot\n" l[ini]
+                l[fim] = l[fim] "\nfi # koema-boot"
+            }
+        }
+        for (i = 1; i <= NR; i++) {
+            if (!e[i]) { print l[i]; continue }
+            t = n[i]
+            # two entries of other systems with the same name keep the "(on /dev/...)" that tells them apart
+            if (kind[i] == "os" && cont[t] > 1) t = cap(o[i])
+            rest = r[i]
+            if (kind[i] == "fw" && rest !~ /--class/) rest = " --class uefi-firmware --class efi" rest
+            print p[i] t q rest
+        }
+    }' "$cfg" > "$novo"
+
+    # the proof that only titles changed: with the title (and the icon class added to the firmware
+    # entry) taken out of every menuentry line, the two files are the same, line for line
+    sem() { sed -e "s/^\([ \t]*menuentry \)'[^']*'/\1T/" -e 's/ --class uefi-firmware --class efi//' -e '/# koema-boot$/d' "$1" | md5sum; }
+    [ "$(sem "$cfg")" = "$(sem "$novo")" ] || {
+        echo "koema-boot: the new titles changed more than titles; grub.cfg kept as it was" >&2; exit 0; }
+    if command -v grub-script-check >/dev/null 2>&1; then
+        grub-script-check "$novo" || { echo "koema-boot: new grub.cfg did not pass grub-script-check; kept the old" >&2; exit 0; }
+    fi
+    chmod --reference="$cfg" "$novo" 2>/dev/null || true
+    mv "$novo" "$cfg"
+    trap - EXIT
+}
+
+case ${1:-} in
+    grub-tema) shift; tema "$@" ;;
+    grub-cfg) shift; ajusta "$@" ;;
+    *) echo "usage: koema-boot grub-tema [--raiz DIR] | grub-cfg [--idioma pt|en|es] [grub.cfg]" >&2; exit 2 ;;
+esac

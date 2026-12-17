@@ -11,6 +11,7 @@ from pyanaconda.modules.common.errors.installation import BootloaderInstallation
 from pyanaconda.modules.common.structures.partitioning import PartitioningRequest
 from pyanaconda.modules.storage.bootloader import utils as bl
 from pyanaconda.modules.storage.partitioning.automatic.utils import add_recovery_passphrase
+from pyanaconda.modules.storage.plan import group_plan
 from pyanaconda.ui.lib.storage import passphrase_is_ascii, summarize_plan
 
 ARCH_CONF = "# comment\nHOOKS=(base udev)\nHOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck)\n"
@@ -103,11 +104,13 @@ class Summary(unittest.TestCase):
         actions = [("create", "device", "vda2"), ("create", "format", "vda2"),
                    ("create", "device", "luks-vda2")]
         after = {"vda2": "vda2 (luks, 30 GiB)", "luks-vda2": "luks-vda2 (btrfs, 30 GiB, /)"}
-        text = summarize_plan(actions, {}, after)
+        kinds = {"vda2": {"type": "luks"}, "luks-vda2": {"type": "btrfs"}}
+        text = summarize_plan(group_plan(actions, {}, kinds), {}, after)
         self.assertIn("Will be encrypted (the passphrase is asked at every boot):\n  vda2 (luks, 30 GiB)\n", text)
 
     def test_no_line_without_encryption(self):
-        text = summarize_plan([("create", "device", "vda2")], {}, {"vda2": "vda2 (btrfs, 30 GiB, /)"})
+        text = summarize_plan(group_plan([("create", "device", "vda2")], {}, {"vda2": {"type": "btrfs"}}), {},
+                              {"vda2": "vda2 (btrfs, 30 GiB, /)"})
         self.assertNotIn("encrypted", text)
 
 

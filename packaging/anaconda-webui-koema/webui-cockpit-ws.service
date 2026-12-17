@@ -1,0 +1,13 @@
+# Based on anaconda-webui's src/systemd/webui-cockpit-ws.service (LGPL-2.1-or-later).
+# No remote mode: no EnvironmentFile, no conf-merge step; cockpit-ws reads /etc/anaconda/cockpit/cockpit.conf.
+[Unit]
+Description=Cockpit Web Service for the KoemaOS installer (127.0.0.1 only)
+After=network.target
+
+[Service]
+Type=simple
+Environment="COCKPIT_SUPERUSER=pkexec"
+Environment="XDG_CONFIG_DIRS=/etc/anaconda"
+ExecStart=/usr/libexec/anaconda/cockpit-coproc-wrapper.sh
+Restart=on-failure
+RestartSec=5s

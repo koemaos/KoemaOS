@@ -1,0 +1,28 @@
+--- a/src/components/datetime/DateAndTime.jsx
++++ b/src/components/datetime/DateAndTime.jsx
+@@ -33,7 +33,6 @@
+ 
+ import { LanguageContext, NetworkContext, PageContext } from "../../contexts/Common.jsx";
+ 
+-import { CustomNTP } from "./CustomNTPModal.jsx";
+ import { TimezoneSection } from "./Timezone.jsx";
+ 
+ import "./DateAndTime.scss";
+@@ -156,9 +155,6 @@
+                             <FlexItem>
+                                 {autoDateTimeItem}
+                             </FlexItem>
+-                            <FlexItem>
+-                                <CustomNTP autoDateTime={autoDateTime} />
+-                            </FlexItem>
+                         </Flex>
+                     </StackItem>
+                     <StackItem>
+@@ -170,6 +166,7 @@
+                                   onChange={handleDateChange}
+                                   isDisabled={autoDateTime}
+                                   aria-label={_("Date")}
++                                  locale={locale}
+                                 />
+                             </FlexItem>
+                             <FlexItem>
