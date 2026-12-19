@@ -10,7 +10,7 @@
 +
 +#: src/koema/koema-recuperacao.jsx
 +msgid "It opens the disk if you forget the passphrase above. Write it down now, on paper: it is shown only on this screen and never again."
-+msgstr "Ela abre o disco se você esquecer a frase secreta de cima. Anote-a agora, no papel: ela só aparece nesta tela e nunca mais será mostrada."
++msgstr "Ela abre o disco se você esquecer a senha de cima. Anote-a agora, no papel: ela só aparece nesta tela e nunca mais será mostrada."
 +
 +#: src/koema/koema-recuperacao.jsx
 +msgid "Type it all together, with no spaces. Anyone who has it can open the disk: keep it in a safe place."

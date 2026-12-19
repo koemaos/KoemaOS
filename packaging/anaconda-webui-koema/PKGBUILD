@@ -27,7 +27,7 @@
 pkgname=anaconda-webui-koema
 _webui=90
 pkgver=$_webui
-pkgrel=11
+pkgrel=12
 pkgdesc='KoemaOS graphical installer: Anaconda Web UI 90 on Cockpit (local only), shown in Firefox'
 arch=(any)
 url='https://github.com/rhinstaller/anaconda-webui'
@@ -52,6 +52,7 @@ source=("anaconda-webui-$_webui.tar.xz::$url/releases/download/$_webui/anaconda-
         0014-senha-de-recuperacao-do-disco.patch
         0015-firefox-reabre-ao-trocar-o-idioma.patch
         0041-titulo-da-janela-segue-o-idioma.patch
+        0042-senha-do-disco-no-dialogo-de-destravar.patch
         koema-alvo.js
         koema-alvo-geometria.js
         koema-visual.scss
@@ -61,6 +62,7 @@ source=("anaconda-webui-$_webui.tar.xz::$url/releases/download/$_webui/anaconda-
         koema-saida.js
         koema-recuperacao.jsx
         koema-es-pagina.po
+        koema-pt_BR-pagina.po
         koema-img-bia-ajuda.svg
         koema-img-bia-ola.svg
         koema-img-bia-padrao.svg
@@ -91,9 +93,10 @@ sha256sums=('35f5212124e460bb50e52b2c1128a148b93973ab75f89461a01199155287c627'
             'e141cf3ed7ec81768f50d4031a30dc6efcca7902f275b963356cf30e55b18f34'
             'd91199166600c65cf7299e8e05ce9d267f9482d87cfcb02891c5831cf4de4be6'
             '26f9969c0ed13c3317695dfa160e0913c5664f9032ce9b925ed74d07c41fbeb3'
-            '4bd09c7081163c517685bd31bacbab17ca8590d6c7011f759cdfcb8b5497d15f'
+            '1b8b682b4341fbdb58602329d105e048249e0056d33a65ec2f670c8ea85d9b94'
             'a497b04fe65375e4d078a06e5d9f041be9fa39043085801a40d8c75a6ad05893'
             '5b3a933c54ab1e9da59f4a4aa2b6b10cf1b2cc37ccf063afbdea4f447219d04a'
+            'b3f8f984fc4eece21623bab77f440f80edac1cc3f13e5ab9ff4f46e095562eac'
             '1c6f64e65a9f6eb7ca7bac63d93acc2cfe789ea95da08de6a87c0ef12a66f111'
             'f3fc3b537a597ded191b76c6174c39b945bff93e04de19c3a8d1ae092e8d13fe'
             '032eeba8f1ebd0b0e2358682207ec20346d2508b372d1f6dab1cc2cba7dd7d4d'
@@ -102,7 +105,8 @@ sha256sums=('35f5212124e460bb50e52b2c1128a148b93973ab75f89461a01199155287c627'
             'c6bcb32af39f818d86031eff6e84bcab8c4f6248a7d8d8f3a34619f98c158dbf'
             'a34df39be740fb0e332e3b26535a349a57ddb8a3a1cb08ddd5801c958514aafe'
             '8a349d62a2a7f6d89f7bb88fd516674bed1b8de2b9a352fcba778a11218f3c46'
-            '3d6fb99c344e9d6cddbb5fe5bff3b9957d1cd8a60661a9b5b2f44caba628024f'
+            '7826db5bddb6a167223376d06781b836d0ff1b0a01148cd45b4e0017bd23de92'
+            '8d25f76e270ddfb8ed95a857f31e58ab1455dcb3c5d66ddfa0e7bc9a6ae93246'
             'd0faf4a205a1b9b1c88773bb5cd8d83be2026cbb883e81299186d852eff5c5a5'
             'b4862ef26fda93f1e33c969b408d9bfda87bc8c5740b9055e2e5002e52cd42b7'
             '1b8caa0a6b87b2cc708b24c695cfffc6703f81b014f002cb3a1ea3aa4dade320'
@@ -135,6 +139,10 @@ prepare() {
   # is translated, and none of its lines is patched
   msgcat --use-first "$srcdir/koema-es-pagina.po" po/es.po -o po/es.po.new
   mv po/es.po.new po/es.po
+  # the Portuguese of the page, the same way: "senha" where upstream says "frase secreta" (also over the lines
+  # patches 0011 and 0014 add)
+  msgcat --use-first "$srcdir/koema-pt_BR-pagina.po" po/pt_BR.po -o po/pt_BR.po.new
+  mv po/pt_BR.po.new po/pt_BR.po
   ! find . -path ./node_modules -prune -o \( -name '*.rej' -o -name '*.orig' \) -print | grep -q .
 }
 

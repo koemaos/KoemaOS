@@ -144,6 +144,10 @@ msgid "Confirm passphrase"
 msgstr "Confirmar contraseña"
 
 #: src/koema/koema-es-pagina
+msgid "Disk passphrase"
+msgstr "Contraseña del disco"
+
+#: src/koema/koema-es-pagina
 msgid "Hide passphrase"
 msgstr "Ocultar contraseña"
 

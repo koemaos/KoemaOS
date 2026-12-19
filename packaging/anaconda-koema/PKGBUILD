@@ -15,7 +15,7 @@ pkgname=anaconda-koema
 _commit=9be834bf2500afddedee3f8f4b3496a474241c32
 _tag=anaconda-45.30
 pkgver=45.30
-pkgrel=36
+pkgrel=37
 # The Portuguese (Brazil) and Spanish catalogs of the installer: Fedora's, from the anaconda-l10n repository
 # at the commit anaconda-45.30 pins in po/l10n-config.mk (the release tarball has no .po files),
 # plus koema-pt_BR.po and koema-es.po for the strings our patches added. A language is offered by the
@@ -94,6 +94,7 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$_tag.tar.gz"
         0048-animacao-de-arranque-no-sistema-instalado.patch
         0049-fuso-sugerido-do-espanhol-do-mexico.patch
         0050-sim-sem-acento-na-confirmacao-do-tui.patch
+        0051-nao-espera-o-relogio-do-hardware-no-live.patch
         koema-es.po
         "anaconda-l10n-es-$_l10n.po::https://raw.githubusercontent.com/rhinstaller/anaconda-l10n/$_l10n/f45/es.po")
 sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
@@ -153,6 +154,7 @@ sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
             'cfd99addeb597325d083ff3580271d5c7255aef72cfd4cdfd3c905abdb225f11'
             'bd2f76ce61093215bf2325d99b2aaec3de77285e798eb4b65b7260a7e23f5ba2'
             'ab178c6f13e557ff727123e6c5d52cd1965409d584dab5ba1c3e1a91ba0d1c2f'
+            '91e0a2a6743806d2944b25db3711cf212a3a07a2c93b8fc9694b7cc83f2e658a'
             '7463acef032640c34c585c312e58ae33808680b68eca17e6ea4bbd79e40f8f5c'
             '8d2714b37f89f7888e5c96c1c2d847bdff9c9a273f8aa3943da327e98d3c50fe')
 backup=(etc/anaconda/anaconda.conf)

@@ -166,6 +166,16 @@ class Package(unittest.TestCase):
         self.assertTrue(os.path.exists(PAGE + "/po.manifest.pt_BR.js.gz"))
         self.assertTrue(os.path.exists(PAGE + "/po.manifest.es.js.gz"))
 
+    def test_the_password_fields_say_senha_and_the_unlock_dialog_has_its_own_words(self):
+        pt = read("po.pt_BR.js.gz").decode()
+        es = read("po.es.js.gz").decode()
+        for msgid, text in (("Passphrase", "Defina a senha"), ("Confirm passphrase", "Confirme a senha"),
+                            ("Show passphrase", "Mostrar senha"), ("Hide passphrase", "Ocultar senha"),
+                            ("Disk passphrase", "Senha do disco")):
+            self.assertRegex(pt, r'"%s":\s*\[\s*null,\s*"%s"' % (msgid, text))
+        self.assertRegex(es, r'"Disk passphrase":\s*\[\s*null,\s*"Contraseña del disco"')
+        self.assertNotIn("rase secreta", pt)
+
 
 if __name__ == "__main__":
     unittest.main()

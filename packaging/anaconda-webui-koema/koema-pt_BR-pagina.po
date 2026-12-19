@@ -1,0 +1,41 @@
+# Portuguese (Brazil) for the page of the installer: where upstream's pt_BR.po says "frase secreta" ours says
+# "senha", and the fields that create a password say "Defina a senha" and "Confirme a senha". It goes over
+# upstream's with msgcat --use-first in prepare() (see the PKGBUILD), so no line of upstream's file is patched.
+# LGPL-2.1-or-later, like the page. Each entry has a location comment because Cockpit's po plugin reads it.
+msgid ""
+msgstr ""
+"Project-Id-Version: anaconda-webui-koema\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n > 1;\n"
+
+#: src/koema/koema-pt_BR-pagina
+msgid "Passphrase"
+msgstr "Defina a senha"
+
+#: src/koema/koema-pt_BR-pagina
+msgid "Confirm passphrase"
+msgstr "Confirme a senha"
+
+#: src/koema/koema-pt_BR-pagina
+msgid "Show passphrase"
+msgstr "Mostrar senha"
+
+#: src/koema/koema-pt_BR-pagina
+msgid "Hide passphrase"
+msgstr "Ocultar senha"
+
+#: src/koema/koema-pt_BR-pagina
+msgid "Passphrase did not match any locked device"
+msgstr "A senha não correspondeu a nenhum dispositivo bloqueado"
+
+#: src/koema/koema-pt_BR-pagina
+msgid "Passphrases must match"
+msgstr "As senhas devem corresponder"
+
+# the dialog that unlocks a disk that already exists (patch 0042): there the password is asked, not created
+#: src/koema/koema-pt_BR-pagina
+msgid "Disk passphrase"
+msgstr "Senha do disco"

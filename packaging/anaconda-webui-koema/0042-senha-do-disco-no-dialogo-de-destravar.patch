@@ -1,0 +1,19 @@
+--- a/src/components/storage/installation-method/EncryptedDevices.jsx
++++ b/src/components/storage/installation-method/EncryptedDevices.jsx
+@@ -147,14 +147,14 @@
+                     <FormGroup fieldId={idPrefix + "-locked-devices"} label={_("Locked devices")}>
+                         <LockedDevices id={idPrefix + "-locked-devices"} lockedEncryptedDevices={lockedEncryptedDevices} />
+                     </FormGroup>
+-                    <FormGroup fieldId={idPrefix + "-passphrase"} label={_("Passphrase")}>
++                    <FormGroup fieldId={idPrefix + "-passphrase"} label={_("Disk passphrase")}>
+                         <InputGroup>
+                             <InputGroupItem isFill>
+                                 <TextInput
+                                   isRequired
+                                   id={idPrefix + "-passphrase"}
+                                   type={passphraseHidden ? "password" : "text"}
+-                                  aria-label={_("Passphrase")}
++                                  aria-label={_("Disk passphrase")}
+                                   value={passphrase}
+                                   onChange={(_event, val) => setPassphrase(val)}
+                                 />

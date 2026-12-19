@@ -1,0 +1,22 @@
+--- a/pyanaconda/timezone.py
++++ b/pyanaconda/timezone.py
+@@ -73,14 +73,11 @@
+         bootloader_proxy = STORAGE.get_proxy(BOOTLOADER)
+         timezone_proxy.IsUTC = not bootloader_proxy.DetectWindows()
+ 
+-    cmd = "hwclock"
+-    args = ["--hctosys"]
+-    if timezone_proxy.IsUTC:
+-        args.append("--utc")
+-    else:
+-        args.append("--localtime")
+-
+-    execWithRedirect(cmd, args)
++    # Koema: the live system set its clock from the RTC, as UTC, when it booted, so `hwclock --hctosys --utc` only
++    # sets it again, after waiting for a clock tick: up to 10 s, with the installer's page held back. Only an
++    # RTC in local time (Windows) needs the call.
++    if not timezone_proxy.IsUTC:
++        execWithRedirect("hwclock", ["--hctosys", "--localtime"])
+ 
+     _enforce_buildstamp_clock_floor()
+ 
