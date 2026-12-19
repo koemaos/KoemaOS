@@ -2,12 +2,26 @@
 # koema-boot: the two things the boot menu of KoemaOS needs done after grub-mkconfig and after
 # the package changes. (GPL-3.0-or-later)
 #
-#   koema-boot grub-tema [--raiz DIR]
+#   koema-boot grub-tema [--raiz DIR] [--altura LINES]
 #       copies the GRUB theme from /usr/share/koema-boot/grub to DIR/boot/grub/themes/koema, where GRUB
 #       reads it in every layout (btrfs or ext4 root, separate /boot, encrypted root, BIOS or UEFI:
 #       /boot/grub is where grub.cfg and the modules are, so wherever GRUB can read one it reads the
 #       other). Without DIR/boot/grub there is nothing to do and nothing is done. The copy is made
 #       beside the old one and swapped in, so a power cut leaves the old theme or the new, never half.
+#       The fonts and the icons of a GRUB theme have a size in pixels, so the package carries the theme at three
+#       scales and the copy keeps the one for the screen: LINES is the height GRUB will draw at, which is
+#       what the screen asks for first (the first mode of the first connected screen in /sys/class/drm, the
+#       internal panel before the others), and what GRUB's "auto" picks. 1250 lines or more get the scale of 1440
+#       (133), 1750 or more the one of 2160 (200), anything less, or a height nobody can read (no
+#       screen in the installer's virtual machine, no /sys), the scale 100 that the theme always had.
+#       Only the fonts of the chosen scale stay in the copy, so GRUB loads three, not nine. Run again by the
+#       package's hook on every upgrade, so a new screen is read there.
+#
+#   koema-boot plymouth-tema [--raiz DIR]
+#       sets the boot animation theme of the language of the system (koema, koema-en or koema-es: the same
+#       animation, the words of the passphrase page in Portuguese, English or Spanish) in DIR/etc/plymouth/plymouthd.conf.
+#       The boot image (initramfs) carries the theme, so it has to be remade for a change to show. grub-tema does this
+#       too, because the installer knows the language when it runs it. Without the theme in DIR nothing is done.
 #
 #   koema-boot grub-cfg [--idioma pt|en|es] [grub.cfg]
 #       does two things to the menu grub-mkconfig made. (1) The lines that load the theme go inside a
@@ -23,9 +37,13 @@
 set -eu
 
 tema() {
-    raiz=
+    raiz= altura=
     while [ $# -gt 0 ]; do
-        case $1 in --raiz) raiz=${2:?}; shift 2 ;; *) echo "koema-boot: $1?" >&2; exit 2 ;; esac
+        case $1 in
+            --raiz) raiz=${2:?}; shift 2 ;;
+            --altura) altura=${2:?}; shift 2 ;;
+            *) echo "koema-boot: $1?" >&2; exit 2 ;;
+        esac
     done
     from=$raiz/usr/share/koema-boot/grub
     base=$raiz/boot/grub
@@ -37,12 +55,72 @@ tema() {
     cp -r "$from" "$novo"
     rm -rf "$base/themes/.koema.velho"
     [ ! -e "$base/themes/koema" ] || mv "$base/themes/koema" "$base/themes/.koema.velho"
-    # the one the menu reads is theme.txt: the language of the system, which only differs in two lines
+    # the one the menu reads is theme.txt: the language of the system and the scale of the screen
     KOEMA_RAIZ=$raiz
     lang=$(idioma)
-    [ "$lang" = pt ] || [ ! -f "$novo/theme-$lang.txt" ] || cp "$novo/theme-$lang.txt" "$novo/theme.txt"
+    [ -n "$altura" ] || altura=$(altura_da_tela)
+    esc=$(escala "$altura")
+    [ -f "$novo/theme-$lang-$esc.txt" ] || esc=100
+    if [ -f "$novo/theme-$lang-$esc.txt" ]; then
+        cp "$novo/theme-$lang-$esc.txt" "$novo/theme.txt"
+        # grub-mkconfig loads every font in the folder: keep the ones this theme names
+        for f in "$novo"/inter-*.pf2; do
+            n=${f##*/inter-}; n=${n%.pf2}
+            grep -q "\"Inter Regular $n\"" "$novo/theme.txt" || rm -f "$f"
+        done
+        rm -f "$novo"/theme-*.txt
+    fi
     mv "$novo" "$base/themes/koema"
     rm -rf "$base/themes/.koema.velho"
+    plymouth_tema_de "$raiz"
+}
+
+plymouth_tema() {
+    raiz=
+    while [ $# -gt 0 ]; do
+        case $1 in --raiz) raiz=${2:?}; shift 2 ;; *) echo "koema-boot: $1?" >&2; exit 2 ;; esac
+    done
+    KOEMA_RAIZ=$raiz
+    plymouth_tema_de "$raiz"
+}
+
+plymouth_tema_de() { # $1 = the root (empty for the running system)
+    KOEMA_RAIZ=$1
+    nome=koema; lang=$(idioma); [ "$lang" = pt ] || nome=koema-$lang
+    [ -f "$1/usr/share/plymouth/themes/$nome/$nome.plymouth" ] || return 0
+    conf=$1/etc/plymouth/plymouthd.conf
+    if [ -z "$1" ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
+        plymouth-set-default-theme "$nome" || true
+        return 0
+    fi
+    mkdir -p "$1/etc/plymouth"
+    if [ -f "$conf" ] && grep -q '^Theme=' "$conf"; then
+        sed -i "s|^Theme=.*|Theme=$nome|" "$conf"
+    elif [ -f "$conf" ] && grep -q '^\[Daemon\]' "$conf"; then
+        sed -i "s|^\[Daemon\]|[Daemon]\nTheme=$nome|" "$conf"
+    else
+        printf '[Daemon]\nTheme=%s\n' "$nome" >> "$conf"
+    fi
+}
+
+altura_da_tela() { # the height of the screen GRUB will draw at, from the kernel's list of modes; nothing if unknown
+    primeira=
+    for c in "$KOEMA_RAIZ"/sys/class/drm/card*-*; do
+        [ -r "$c/status" ] && [ -r "$c/modes" ] || continue
+        [ "$(cat "$c/status")" = connected ] || continue
+        m=$(head -n 1 "$c/modes"); h=${m#*x}; h=${h%%[!0-9]*}
+        case $h in ''|*[!0-9]*) continue ;; esac
+        case $c in *eDP*|*LVDS*|*DSI*) echo "$h"; return ;; esac
+        [ -n "$primeira" ] || primeira=$h
+    done
+    echo "$primeira"
+}
+
+escala() { # the scale of the theme for a screen of $1 lines
+    case $1 in
+        ''|*[!0-9]*) echo 100 ;;
+        *) if [ "$1" -ge 1750 ]; then echo 200; elif [ "$1" -ge 1250 ]; then echo 133; else echo 100; fi ;;
+    esac
 }
 
 idioma() { # the language of the system: /etc/locale.conf first (the installer's own environment is not it)
@@ -63,12 +141,12 @@ ajusta() {
     novo=$cfg.koema-novo
     trap 'rm -f "$novo"' EXIT
     LC_ALL=C awk -v lang="$lang" -v q="'" '
-    function cap(t,   w, r, n, i) { # at most 52 bytes, cut at a space, "…" at the end
+    function cap(t,   w, r, n, i) { # at most 52 bytes, cut at a space, "..." at the end (three dots: the one-character ellipsis is not in the font of the text menu)
         if (length(t) <= 52) return t
         r = ""; n = split(t, w, " ")
-        for (i = 1; i <= n; i++) { if (length(r (r == "" ? "" : " ") w[i]) > 50) break; r = r (r == "" ? "" : " ") w[i] }
-        if (r == "") r = substr(t, 1, 50)
-        return r "…"
+        for (i = 1; i <= n; i++) { if (length(r (r == "" ? "" : " ") w[i]) > 49) break; r = r (r == "" ? "" : " ") w[i] }
+        if (r == "") r = substr(t, 1, 49)
+        return r "..."
     }
     function seguro() { return lang == "pt" ? "vídeo seguro" : lang == "es" ? "vídeo seguro" : "safe video" }
     function teste() { return lang == "pt" ? "teste do driver" : lang == "es" ? "prueba del controlador" : "driver test" }
@@ -147,5 +225,6 @@ ajusta() {
 case ${1:-} in
     grub-tema) shift; tema "$@" ;;
     grub-cfg) shift; ajusta "$@" ;;
-    *) echo "usage: koema-boot grub-tema [--raiz DIR] | grub-cfg [--idioma pt|en|es] [grub.cfg]" >&2; exit 2 ;;
+    plymouth-tema) shift; plymouth_tema "$@" ;;
+    *) echo "usage: koema-boot grub-tema [--raiz DIR] [--altura LINES] | plymouth-tema [--raiz DIR] | grub-cfg [--idioma pt|en|es] [grub.cfg]" >&2; exit 2 ;;
 esac

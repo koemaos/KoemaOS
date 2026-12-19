@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=KoemaOS
-Description=A Bia and a ring on the night of KoemaOS. Asks the disk passphrase in Portuguese.
+Description=A Bia and a ring on the night of KoemaOS. Asks the disk passphrase in the language of the system.
 ModuleName=script
 Font=Inter 12
 

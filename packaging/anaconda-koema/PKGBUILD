@@ -6,7 +6,7 @@
 # the text interface (TUI) and the launcher of the Web UI (pyanaconda/ui/webui; the page itself is the
 # package anaconda-webui-koema, ADR 0014). Not here: the GTK UI, the Subscription module, the
 # RPM/dnf payload (the code stays in the tree but nothing installs or starts it), kickstart. The
-# translations: only pt_BR (see _l10n below). The live_os payload and the Arch bootloader steps come from the 000N-*.patch files.
+# translations: pt_BR and es (see _l10n below). The live_os payload and the Arch bootloader steps come from the 000N-*.patch files.
 # Our changes are the 000N-*.patch files (GPL-3.0-or-later lines on top of Anaconda's
 # GPL-2.0-or-later) plus the file `koema.conf` (the profile).
 # License: Anaconda is GPL-2.0-or-later, which may be distributed under GPL-3.0-or-later; with our
@@ -16,9 +16,11 @@ _commit=9be834bf2500afddedee3f8f4b3496a474241c32
 _tag=anaconda-45.30
 pkgver=45.30
 pkgrel=36
-# The Portuguese (Brazil) catalog of the TUI: Fedora's, from the anaconda-l10n repository
+# The Portuguese (Brazil) and Spanish catalogs of the installer: Fedora's, from the anaconda-l10n repository
 # at the commit anaconda-45.30 pins in po/l10n-config.mk (the release tarball has no .po files),
-# plus koema-pt_BR.po for the strings our patches added.
+# plus koema-pt_BR.po and koema-es.po for the strings our patches added. A language is offered by the
+# installer (the text one and the Web UI's list) only if its anaconda.mo is installed
+# (pyanaconda.localization.get_available_translations): that is why only these two are offered, besides English.
 _l10n=9f66219fffcb19b4ef1cec3d5973a4d8318ba4cd
 pkgdesc='KoemaOS installer: Fedora Anaconda 45 without pykickstart (backend and text interface)'
 arch=(any)
@@ -89,7 +91,11 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$_tag.tar.gz"
         0045-o-fuso-do-idioma-vem-do-modulo-de-fuso.patch
         0046-o-arquivo-do-login-volta-a-ser-o-do-pacote.patch
         0047-menu-do-grub-com-o-tema-do-koemaos.patch
-        0048-animacao-de-arranque-no-sistema-instalado.patch)
+        0048-animacao-de-arranque-no-sistema-instalado.patch
+        0049-fuso-sugerido-do-espanhol-do-mexico.patch
+        0050-sim-sem-acento-na-confirmacao-do-tui.patch
+        koema-es.po
+        "anaconda-l10n-es-$_l10n.po::https://raw.githubusercontent.com/rhinstaller/anaconda-l10n/$_l10n/f45/es.po")
 sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
             'c4315b2ad6029351a983e2ec0ed5d3ee43db6de73fb0b492cdddf94afd81853e'
             '9b2b5cff6a8bcb8e5cfce96429969471a25832f15ca7df4d0ff791218efcb87c'
@@ -122,7 +128,7 @@ sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
             '5621b352f2a1014fa983ff8b78dd9332a1c80ca48aa7ff25bc5440f1b3e562bb'
             'fd6b4abe205e84888f21d223bdc634f40fd5c468861f0e7a322c541ff434c87f'
             'd29c1fc94d07af28fb18ac323732cd034b26e04de2feab6cfdf08776fa624db7'
-            '742e28ecc44aec898d6076c66e2eae9087bd0d7f5fd63b926f0efaa4afa6b257'
+            '0515a8015e76a74649aa2ad7c39874f49aa4f606d21f489258e6cd5c032ec15e'
             '5ea42b570fc632376c7d682d9267d3ab931bcc2e926e3bce92d68920f9d99fab'
             '47e91cfae063b0aad24cc4c5af76514c6a522e9faccd94fe2350cf6c9390f40d'
             '838cbd0027c9e16258b2718db8a18dd3879ab2e72c480638e0f47973bca56740'
@@ -144,7 +150,11 @@ sha256sums=('5f2ab78c295e7512ead12de2fafe4c3af085f1f46588fac3875f9b793660c9cb'
             '4c3d5d055b55491b40f6ec02bf4bc5c6779ff0e93d632d1adca982962ee8a84c'
             'c428fd79626b10358fc712d8b88d8c3dfd9dd9530b138615e948bb5433538ab9'
             '2fcbf79a4da1d2b6b8bd04ae66f369d64e710ace7e790a8239f1b5407fde0569'
-            'cfd99addeb597325d083ff3580271d5c7255aef72cfd4cdfd3c905abdb225f11')
+            'cfd99addeb597325d083ff3580271d5c7255aef72cfd4cdfd3c905abdb225f11'
+            'bd2f76ce61093215bf2325d99b2aaec3de77285e798eb4b65b7260a7e23f5ba2'
+            'ab178c6f13e557ff727123e6c5d52cd1965409d584dab5ba1c3e1a91ba0d1c2f'
+            '7463acef032640c34c585c312e58ae33808680b68eca17e6ea4bbd79e40f8f5c'
+            '8d2714b37f89f7888e5c96c1c2d847bdff9c9a273f8aa3943da327e98d3c50fe')
 backup=(etc/anaconda/anaconda.conf)
 
 prepare() {
@@ -171,6 +181,9 @@ build() {
   # the pt_BR catalog: Fedora's, with our own strings first (--use-first)
   msgcat --use-first "$srcdir/koema-pt_BR.po" "$srcdir/anaconda-l10n-pt_BR-$_l10n.po" \
     | msgfmt -o "$srcdir/anaconda.mo" -
+  # the es catalog the same way
+  msgcat --use-first "$srcdir/koema-es.po" "$srcdir/anaconda-l10n-es-$_l10n.po" \
+    | msgfmt -o "$srcdir/anaconda-es.mo" -
 }
 
 package() {
@@ -206,8 +219,9 @@ package() {
   install -Dm644 "$srcdir/anaconda-koema.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/anaconda-koema.conf"
   install -Dm644 "$srcdir/20-koema-lvm.cfg" "$pkgdir/etc/libblockdev/3/conf.d/20-koema-lvm.cfg"
 
-  # the TUI in Portuguese (the domain is "anaconda", see pyanaconda/core/i18n.py)
+  # the installer in Portuguese and Spanish (the domain is "anaconda", see pyanaconda/core/i18n.py)
   install -Dm644 "$srcdir/anaconda.mo" "$pkgdir/usr/share/locale/pt_BR/LC_MESSAGES/anaconda.mo"
+  install -Dm644 "$srcdir/anaconda-es.mo" "$pkgdir/usr/share/locale/es/LC_MESSAGES/anaconda.mo"
 
   install -Dm644 COPYING "$pkgdir/usr/share/licenses/$pkgname/COPYING"
 }

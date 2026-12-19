@@ -255,6 +255,23 @@ body.anaconda {
 }
 #reclaim-space-modal-table .reclaim-space-modal-device-action-delete { color: var(--k-erro); font-weight: 600; }
 #reclaim-space-modal-table .reclaim-space-modal-device-action-shrink { color: var(--k-aviso); font-weight: 600; }
+// the recovery passphrase of the encrypted disk: the one thing on the screen to be written down, so it stands apart
+.koema-recuperacao {
+  margin-block: 1.25rem 0.5rem; padding: 1rem 1.25rem; max-width: 42rem;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--k-aviso) 45%, transparent);
+  border-inline-start: 4px solid var(--k-aviso);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--k-aviso) 9%, var(--k-camada));
+  p { margin: 0; }
+  .koema-recuperacao-aviso { font-size: 0.875rem; color: var(--k-texto-2); }
+}
+.koema-recuperacao-codigo {
+  display: grid; grid-template-columns: repeat(3, max-content); gap: 0.1rem 1.5rem; padding: 0.7rem 1.2rem; border-radius: 6px;
+  background: var(--k-camada); border: 1px dashed var(--k-aviso);
+  font-family: var(--pf-t--global--font--family--mono); font-variant-ligatures: none;
+  font-size: 1.5rem; line-height: 2rem; font-weight: 600; letter-spacing: 0.08em; color: var(--k-texto);
+}
 // the storage editor opens in a frame: the page around it
 .cockpit-storage-integration-page-section-cockpit-storage { background-color: var(--k-fundo); }
 .cockpit-storage-integration-iframe-cockpit-storage { border-color: var(--k-borda); background: var(--k-fundo); border-radius: 8px; }

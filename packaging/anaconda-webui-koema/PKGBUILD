@@ -16,6 +16,9 @@
 # variables, Inter (the installed font, inter-font), the logo and Biá, the slides of the installation and a cursor
 # effect (a dot and four corner brackets). The effects are written for KoemaOS in plain CSS and JavaScript,
 # with no library and no code of React Bits or gsap.
+# The encrypted disk (0013, 0014, koema-frase.js, koema-recuperacao.jsx): a passphrase that is not printable ASCII is refused
+# (it is typed at boot before any keyboard layout is loaded) and a recovery passphrase is made by the page, shown once and
+# written to the request of the partitioning (the field the text installer's patch added to anaconda-koema).
 # The time (0012): KoemaOS keeps it with systemd-timesyncd, so the page does not offer a list of servers for chrony,
 # which is not installed and whose missing file ended the installer.
 # License: the page is LGPL-2.1-or-later, with five files of Cockpit's pkg/lib that are GPL-3.0-or-later;
@@ -24,13 +27,13 @@
 pkgname=anaconda-webui-koema
 _webui=90
 pkgver=$_webui
-pkgrel=7
+pkgrel=11
 pkgdesc='KoemaOS graphical installer: Anaconda Web UI 90 on Cockpit (local only), shown in Firefox'
 arch=(any)
 url='https://github.com/rhinstaller/anaconda-webui'
 license=('LGPL-2.1-or-later AND GPL-3.0-or-later AND MIT AND BSD-3-Clause AND 0BSD')
 depends=(cockpit cockpit-storaged anaconda-koema firefox util-linux bash systemd inter-font)
-makedepends=(nodejs esbuild)
+makedepends=(nodejs esbuild gettext)
 source=("anaconda-webui-$_webui.tar.xz::$url/releases/download/$_webui/anaconda-webui-$_webui.tar.xz"
         "anaconda-webui-node-$_webui.tar.xz::$url/releases/download/$_webui/anaconda-webui-node-$_webui.tar.xz"
         0001-sem-qr-e-forum-do-fedora-na-tela-final.patch
@@ -45,11 +48,19 @@ source=("anaconda-webui-$_webui.tar.xz::$url/releases/download/$_webui/anaconda-
         0010-apagado-e-encolhido-em-destaque-no-plano.patch
         0011-traducoes-da-cara-do-koemaos.patch
         0012-sem-servidores-ntp-do-chrony-e-calendario-no-idioma.patch
+        0013-frase-do-disco-so-ascii.patch
+        0014-senha-de-recuperacao-do-disco.patch
+        0015-firefox-reabre-ao-trocar-o-idioma.patch
+        0041-titulo-da-janela-segue-o-idioma.patch
         koema-alvo.js
         koema-alvo-geometria.js
         koema-visual.scss
         koema-componentes.jsx
         koema-storaged.css
+        koema-frase.js
+        koema-saida.js
+        koema-recuperacao.jsx
+        koema-es-pagina.po
         koema-img-bia-ajuda.svg
         koema-img-bia-ola.svg
         koema-img-bia-padrao.svg
@@ -71,7 +82,7 @@ sha256sums=('35f5212124e460bb50e52b2c1128a148b93973ab75f89461a01199155287c627'
             'b46dc554996c54687a7a69b5ac17c9a043a07f689a4b1c3af88bca529c287065'
             '9496f6185272483ec5898fd6ba6d1040e2db33cd165d5c34c1f2740130370906'
             '5dc75c5c9ff4d510e5f7a9e6d64a8f665dac5d1b3d964528364b3845d0f7920f'
-            '64df5beac8845e4a7ffeb1ee7758840da1ea4a93ef64b61e5c73486021644e6f'
+            '1ccf226ec9e2fdf2d450072c66831eb3ac444bcf4a9720d780928023fe7c637c'
             '4105e6dc7b1ba3ff7ce3aecd5c19fe4d460183b1e7da3b5b85563a646dd13996'
             '366acb19436bc09a5482c1a187141a0c93029d123ce5b0981c1fe365e9e310b0'
             '6a6aab8240832e635e493660e0498fb543ccd00bb193d79666c9220c690b7f29'
@@ -79,11 +90,19 @@ sha256sums=('35f5212124e460bb50e52b2c1128a148b93973ab75f89461a01199155287c627'
             '22dd5cd647c0e4b7de5443a8bea0eaa8a640e7b7e14625cef27c5c2d08a36e43'
             'e141cf3ed7ec81768f50d4031a30dc6efcca7902f275b963356cf30e55b18f34'
             'd91199166600c65cf7299e8e05ce9d267f9482d87cfcb02891c5831cf4de4be6'
+            '26f9969c0ed13c3317695dfa160e0913c5664f9032ce9b925ed74d07c41fbeb3'
+            '4bd09c7081163c517685bd31bacbab17ca8590d6c7011f759cdfcb8b5497d15f'
+            'a497b04fe65375e4d078a06e5d9f041be9fa39043085801a40d8c75a6ad05893'
+            '5b3a933c54ab1e9da59f4a4aa2b6b10cf1b2cc37ccf063afbdea4f447219d04a'
             '1c6f64e65a9f6eb7ca7bac63d93acc2cfe789ea95da08de6a87c0ef12a66f111'
             'f3fc3b537a597ded191b76c6174c39b945bff93e04de19c3a8d1ae092e8d13fe'
-            'f33f5f1862a33110bbff5a550ecd30961d04a46bd96bc28201737bfae74d91ca'
+            '032eeba8f1ebd0b0e2358682207ec20346d2508b372d1f6dab1cc2cba7dd7d4d'
             'b7e8c489814559c752076d80535e7ffe775762fbdb851d84857a109f64b02396'
             '3ee8147d13dddf3242154341419a1771c58392b94afec9f8b1595e66e5d68b33'
+            'c6bcb32af39f818d86031eff6e84bcab8c4f6248a7d8d8f3a34619f98c158dbf'
+            'a34df39be740fb0e332e3b26535a349a57ddb8a3a1cb08ddd5801c958514aafe'
+            '8a349d62a2a7f6d89f7bb88fd516674bed1b8de2b9a352fcba778a11218f3c46'
+            '3d6fb99c344e9d6cddbb5fe5bff3b9957d1cd8a60661a9b5b2f44caba628024f'
             'd0faf4a205a1b9b1c88773bb5cd8d83be2026cbb883e81299186d852eff5c5a5'
             'b4862ef26fda93f1e33c969b408d9bfda87bc8c5740b9055e2e5002e52cd42b7'
             '1b8caa0a6b87b2cc708b24c695cfffc6703f81b014f002cb3a1ea3aa4dade320'
@@ -93,10 +112,10 @@ sha256sums=('35f5212124e460bb50e52b2c1128a148b93973ab75f89461a01199155287c627'
             '35e43dcc16b28c5c634fe7efc6fcba34cc97c6653d7cf7551b01e41f0714f691'
             '987456b66d17f04b3813886802a835ed2d583b9011b22d4dd65448c3db9fa358'
             '8c1f0772bcb0f096c0492ccb1d1393b2b3e927952a99864e2e619cb956d49000'
-            'ab7dcc635450f1502d74ef51691ad57922f959b59c425cb465bc42f581064d86'
+            '473f2e6b31ce521b64ee9856d355750c952594849f6a325df08cb79ef8e22b81'
             'ecf9bd00f0aef871998829c93bc6b932149f6418c36bc4cd640379d4ae505968'
             '2a01f2c57331a8a24e0976198792ab66c4677baa671122d5ae0ea9eb8f0f14ae'
-            '73cda54424e471fd2e1b758826392ee2fdd952e29d015c9aa56684c9fe692fed'
+            'f5eb392207f1422935291aa0daa26ff1b681952814bf40ee7cc673e356f906b5'
             '50c9dc9e2d4694a404c3e0ccc84f026ba65c5ff404e2bd9d47698d3e9a15e6a0'
             '540d05d6e4c8e4dc37425d1d480864e4d707bd4181223704bfb2de9c5d0a3a49')
 noextract=("anaconda-webui-node-$_webui.tar.xz")
@@ -109,9 +128,13 @@ prepare() {
   tar -xf "$srcdir/anaconda-webui-node-$_webui.tar.xz"
   # the files of the look of KoemaOS that are ours whole (the cursor effect, the identity's stylesheet, the
   # slides and Biá), where the patches import them from
-  install -Dm644 -t src/koema "$srcdir"/koema-alvo.js "$srcdir"/koema-alvo-geometria.js "$srcdir"/koema-visual.scss "$srcdir"/koema-componentes.jsx
+  install -Dm644 -t src/koema "$srcdir"/koema-alvo.js "$srcdir"/koema-alvo-geometria.js "$srcdir"/koema-visual.scss "$srcdir"/koema-componentes.jsx "$srcdir"/koema-frase.js "$srcdir"/koema-saida.js "$srcdir"/koema-recuperacao.jsx
   # each patch must apply as it is: no fuzz, no offset, no reject (patch leaves a .orig for the last two)
   for p in "$srcdir"/00*.patch; do patch -Np1 -F0 -i "$p"; done
+  # the Spanish of the page: ours first over upstream's, so what upstream lacks or leaves fuzzy (which Cockpit drops)
+  # is translated, and none of its lines is patched
+  msgcat --use-first "$srcdir/koema-es-pagina.po" po/es.po -o po/es.po.new
+  mv po/es.po.new po/es.po
   ! find . -path ./node_modules -prune -o \( -name '*.rej' -o -name '*.orig' \) -print | grep -q .
 }
 

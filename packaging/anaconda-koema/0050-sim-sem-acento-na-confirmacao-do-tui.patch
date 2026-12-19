@@ -1,0 +1,13 @@
+--- a/pyanaconda/ui/tui/spokes/storage.py
++++ b/pyanaconda/ui/tui/spokes/storage.py
+@@ -117,7 +117,9 @@
+ 
+     def input(self, args, key):
+         answer = key.strip().lower()
+-        if answer == _("yes").lower():
++        # "si" is also taken for "sí": the accent is not typed the same on every keyboard
++        yes = _("yes").lower()
++        if answer in (yes, yes.replace("í", "i")):
+             self._response = True
+         elif answer in (_("no").lower(), "no", "nao"):
+             self._response = False

@@ -1,0 +1,244 @@
+# Spanish (Latin American, neutral, "tu") for the page of the installer: what Anaconda Web UI's es.po lacks
+# (empty, fuzzy or missing) and the strings of ours it words in another register. It goes over upstream's
+# with msgcat --use-first in prepare() (see the PKGBUILD), so no line of upstream's file is patched.
+# LGPL-2.1-or-later, like the page. Each entry has a location comment because Cockpit's po plugin reads it.
+msgid ""
+msgstr ""
+"Project-Id-Version: anaconda-webui-koema\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+#: src/koema/koema-es-pagina
+msgid "Enter PIN"
+msgstr "Introduce el PIN"
+
+#: src/koema/koema-es-pagina
+msgid "Enter PIN to access the installer"
+msgstr "Introduce el PIN para acceder al instalador"
+
+#: src/koema/koema-es-pagina
+msgid "If none of the options above apply, use the storage editor to create a custom partitioning before proceeding."
+msgstr "Si ninguna de las opciones anteriores sirve, usa el editor de almacenamiento para crear un particionado personalizado antes de continuar."
+
+#: src/koema/koema-es-pagina
+msgid "If your issue matches one of the bugs above, you can open it and add your information there instead of creating a duplicate report."
+msgstr "Si tu problema coincide con alguno de los errores anteriores, puedes abrirlo y agregar tu información ahí en lugar de crear un informe duplicado."
+
+#: src/koema/koema-es-pagina
+msgid "Invalid PIN. Please try again."
+msgstr "PIN no válido. Inténtalo de nuevo."
+
+#: src/koema/koema-es-pagina
+msgid "My issue is different, continue"
+msgstr "Mi problema es distinto, continuar"
+
+#: src/koema/koema-es-pagina
+msgid "The following open bugs may be related to your issue. Please review them before creating a new report."
+msgstr "Los siguientes errores abiertos pueden estar relacionados con tu problema. Revísalos antes de crear un informe nuevo."
+
+#: src/koema/koema-es-pagina
+msgid "The keyboard layout has changed since the disk encryption passphrase was set. Please re-enter the passphrase."
+msgstr "La distribución del teclado cambió desde que se definió la contraseña de cifrado del disco. Vuelve a escribir la contraseña."
+
+#: src/koema/koema-es-pagina
+msgid "You can close this browser window now."
+msgstr "Ya puedes cerrar esta ventana del navegador."
+
+#: src/koema/koema-es-pagina
+msgid "transient, will use DHCP"
+msgstr "transitorio, usará DHCP"
+
+#: src/koema/koema-es-pagina
+msgid "Hide PIN"
+msgstr "Ocultar PIN"
+
+#: src/koema/koema-es-pagina
+msgid "Installation completed"
+msgstr "Instalación completada"
+
+#: src/koema/koema-es-pagina
+msgid "Log in"
+msgstr "Iniciar sesión"
+
+#: src/koema/koema-es-pagina
+msgid "No keyboard layouts selected"
+msgstr "No hay distribuciones de teclado seleccionadas"
+
+#: src/koema/koema-es-pagina
+msgid "Please enter a PIN"
+msgstr "Introduce un PIN"
+
+#: src/koema/koema-es-pagina
+msgid "Potential duplicate bugs found"
+msgstr "Se encontraron posibles errores duplicados"
+
+#: src/koema/koema-es-pagina
+msgid "Root account has been configured"
+msgstr "La cuenta root está configurada"
+
+#: src/koema/koema-es-pagina
+msgid "Show PIN"
+msgstr "Mostrar PIN"
+
+#: src/koema/koema-es-pagina
+msgid "Unlock encrypted partitions to keep existing data and show more installation methods."
+msgstr "Desbloquea las particiones cifradas para conservar los datos existentes y ver más métodos de instalación."
+
+#: src/koema/koema-es-pagina
+msgid "Back up your files before going on: what is erased or shrunk may not come back if something goes wrong."
+msgstr "Haz una copia de tus archivos antes de continuar: lo que se borre o se reduzca puede no volver si algo sale mal."
+
+#: src/koema/koema-es-pagina
+msgid "After the installation, Windows checks the shrunk disk (chkdsk) the first time it starts: that is normal, let it finish."
+msgstr "Después de la instalación, Windows revisa el disco reducido (chkdsk) la primera vez que inicie: es normal, déjalo terminar."
+
+#: src/koema/koema-es-pagina
+msgid "WARNING: Secure Boot is on in the firmware (the motherboard's setup) of this computer. KoemaOS's boot loader is not signed yet, so while Secure Boot stays on the computer will not start KoemaOS. Turn it off before going on: restart, enter the firmware setup (usually Del, F2 or F10 right after turning the computer on), find \"Secure Boot\" in the Security or Boot tab, set it to Disabled, save, and open the installer again."
+msgstr "ATENCIÓN: el Secure Boot está activado en el firmware (la configuración de la placa base) de esta computadora. El cargador de arranque de KoemaOS aún no está firmado y, mientras el Secure Boot siga activado, la computadora no iniciará KoemaOS. Desactívalo antes de continuar: reinicia, entra a la configuración del firmware (por lo general con Supr (Del), F2 o F10 justo al encender la computadora), busca \"Secure Boot\" en la pestaña Seguridad (Security) o Arranque (Boot), cámbialo a Desactivado (Disabled), guarda y abre el instalador de nuevo."
+
+#: src/koema/koema-es-pagina
+msgid "Automatically set date and time, using time servers"
+msgstr "Establecer la fecha y la hora automáticamente, con servidores de hora"
+
+#: src/koema/koema-es-pagina
+msgid "Automatically set timezone"
+msgstr "Establecer la zona horaria automáticamente"
+
+#: src/koema/koema-es-pagina
+msgid "How would you like to install?"
+msgstr "¿Cómo quieres instalar?"
+
+#: src/koema/koema-es-pagina
+msgid "Secure your data using disk-based encryption. Only applies to new partitions"
+msgstr "Protege tus datos con el cifrado del disco. Solo se aplica a las particiones nuevas."
+
+#: src/koema/koema-es-pagina
+msgid "Welcome to KoemaOS"
+msgstr "Te damos la bienvenida a KoemaOS"
+
+#: src/koema/koema-es-pagina
+msgid "Welcome. Let's install $0 now."
+msgstr "Te damos la bienvenida. Instalemos $0 ahora."
+
+#: src/koema/koema-es-pagina
+msgid "Report this problem at $0."
+msgstr "Informa de este problema en $0."
+
+#: src/koema/koema-es-pagina
+msgid "Reboot into Windows to resize BitLocker-encrypted partitions. Make at least $0 of free space available for installation."
+msgstr "Reinicia en Windows para redimensionar las particiones cifradas con BitLocker. Deja al menos $0 de espacio libre disponible para la instalación."
+
+#: src/koema/koema-es-pagina
+msgid "All devices using this passphrase will be unlocked"
+msgstr "Se desbloquearán todos los dispositivos que usen esta contraseña"
+
+#: src/koema/koema-es-pagina
+msgid "Cockpit storage did not provide the passphrase to unlock encrypted device."
+msgstr "El almacenamiento de Cockpit no entregó la contraseña para desbloquear el dispositivo cifrado."
+
+#: src/koema/koema-es-pagina
+msgid "Confirm passphrase"
+msgstr "Confirmar contraseña"
+
+#: src/koema/koema-es-pagina
+msgid "Hide passphrase"
+msgstr "Ocultar contraseña"
+
+#: src/koema/koema-es-pagina
+msgid "Leave both passphrase fields empty to use an empty password."
+msgstr "Deja vacíos los dos campos de contraseña para usar una contraseña vacía."
+
+#: src/koema/koema-es-pagina
+msgid "Passphrase"
+msgstr "Contraseña"
+
+#: src/koema/koema-es-pagina
+msgid "Passphrase did not match any locked device"
+msgstr "La contraseña no coincide con ningún dispositivo bloqueado"
+
+#: src/koema/koema-es-pagina
+msgid "Passphrases must match"
+msgstr "Las contraseñas deben coincidir"
+
+#: src/koema/koema-es-pagina
+msgid "Show passphrase"
+msgstr "Mostrar contraseña"
+
+#: src/koema/koema-es-pagina
+msgid "The passphrase you have provided contains non-ASCII characters. You may not be able to switch between keyboard layouts when typing it."
+msgstr "La contraseña que escribiste tiene caracteres fuera del rango ASCII. Puede que no puedas cambiar de distribución de teclado al escribirla."
+
+#: src/koema/koema-es-pagina
+msgid "Exit to live desktop"
+msgstr "Salir al escritorio en vivo"
+
+#: src/koema/koema-es-pagina
+msgid "Software installation: Storage configuration complete. The software is now being installed onto your device."
+msgstr "Instalación del software: la configuración del almacenamiento terminó. Se está instalando el software en tu equipo."
+
+#: src/koema/koema-es-pagina
+msgid "To begin using $0, reboot your system."
+msgstr "Para empezar a usar $0, reinicia tu sistema."
+
+#: src/koema/koema-es-pagina
+msgid "Hostname"
+msgstr "Nombre del equipo"
+
+#: src/koema/koema-es-pagina
+msgid "Set custom hostname"
+msgstr "Definir un nombre de equipo propio"
+
+#: src/koema/koema-es-pagina
+msgid "This hostname can't be submitted"
+msgstr "Este nombre de equipo no se puede enviar"
+
+#: src/koema/koema-es-pagina
+msgid "Real hostname must be 64 characters or less"
+msgstr "El nombre real del equipo debe tener 64 caracteres o menos"
+
+#: src/koema/koema-es-pagina
+msgid "Real hostname can only contain characters, digits, dashes (not starting or ending a character) and dots"
+msgstr "El nombre real del equipo solo puede contener letras, dígitos, guiones (que no estén al principio ni al final) y puntos"
+
+#: src/koema/koema-es-pagina
+msgid "Your progress will not be saved."
+msgstr "Tu progreso no se guardará."
+
+#: src/koema/koema-es-pagina
+msgid "You have to enable the root account or create a local user account to proceed."
+msgstr "Debes habilitar la cuenta root o crear una cuenta de usuario local para continuar."
+
+#: src/koema/koema-es-pagina
+msgid "Recovery passphrase"
+msgstr "Contraseña de recuperación"
+
+#: src/koema/koema-es-pagina
+msgid "The recovery passphrase was already shown and is not shown again. If you did not write it down, make a new one."
+msgstr "La contraseña de recuperación ya se mostró y no se vuelve a mostrar. Si no la anotaste, crea una nueva."
+
+#: src/koema/koema-es-pagina
+msgid "Make a new recovery passphrase"
+msgstr "Crear una nueva contraseña de recuperación"
+
+#: src/koema/koema-es-pagina
+msgid "It opens the disk if you forget the passphrase above. Write it down now, on paper: it is shown only on this screen and never again."
+msgstr "Abre el disco si olvidas la contraseña de arriba. Anótala ahora, en papel: se muestra solo en esta pantalla y no volverá a mostrarse."
+
+#: src/koema/koema-es-pagina
+msgid "Type it all together, with no spaces. Anyone who has it can open the disk: keep it in a safe place."
+msgstr "Escríbela toda junta, sin espacios. Quien la tenga puede abrir el disco: guárdala en un lugar seguro."
+
+#: src/koema/koema-es-pagina
+msgid "I wrote down the recovery passphrase"
+msgstr "Anoté la contraseña de recuperación"
+
+#: src/koema/koema-es-pagina
+msgid "Only letters without accents, digits and the common symbols: it is typed when the computer starts, before any keyboard is loaded."
+msgstr "Solo letras sin acentos, números y los símbolos comunes: se escribe cuando la computadora enciende, antes de que se cargue cualquier teclado."
+
+#: src/koema/koema-es-pagina
+msgid "Device tree for $0"
+msgstr "Árbol de dispositivos de $0"

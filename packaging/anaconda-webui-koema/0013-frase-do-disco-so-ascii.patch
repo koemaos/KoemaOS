@@ -1,0 +1,72 @@
+--- a/po/pt_BR.po
++++ b/po/pt_BR.po
+@@ -584,6 +584,10 @@
+ msgid "Encryption"
+ msgstr "Criptografia"
+ 
++#: src/components/storage/storage-configuration/DiskEncryption.jsx
++msgid "Only letters without accents, digits and the common symbols: it is typed when the computer starts, before any keyboard is loaded."
++msgstr "Só letras sem acento, números e símbolos comuns: ela é digitada quando o computador liga, antes de qualquer teclado ser carregado."
++
+ #: src/components/login/LoginPage.jsx:88
+ msgid "Enter PIN"
+ msgstr "Digite a senha"
+--- a/src/components/storage/storage-configuration/DiskEncryption.jsx
++++ b/src/components/storage/storage-configuration/DiskEncryption.jsx
+@@ -5,7 +5,7 @@
+ 
+ import cockpit from "cockpit";
+ 
+-import React, { useContext } from "react";
++import React, { useContext, useEffect, useState } from "react";
+ import { Alert } from "@patternfly/react-core/dist/esm/components/Alert/index.js";
+ import { Checkbox } from "@patternfly/react-core/dist/esm/components/Checkbox/index.js";
+ import { Content, ContentVariants } from "@patternfly/react-core/dist/esm/components/Content/index.js";
+@@ -23,16 +23,18 @@
+ 
+ import { PasswordFormFields, ruleLength } from "../../Password.jsx";
+ 
++import { isAscii } from "../../../koema/koema-frase.js";
++
+ import "./DiskEncryption.scss";
+ 
+ const _ = cockpit.gettext;
+ const idPrefix = "disk-encryption";
+ 
+ const ruleAscii = {
+-    check: (policy, password) => password.length > 0 && /^[\x20-\x7F]*$/.test(password),
++    check: (policy, password) => password.length > 0 && isAscii(password),
+     id: "ascii",
+-    isError: false,
+-    text: () => _("The passphrase you have provided contains non-ASCII characters. You may not be able to switch between keyboard layouts when typing it."),
++    isError: true,
++    text: () => _("Only letters without accents, digits and the common symbols: it is typed when the computer starts, before any keyboard is loaded."),
+ };
+ 
+ const CheckDisksSpinner = (
+@@ -50,6 +52,16 @@
+ export const DiskEncryption = ({ dispatch }) => {
+     const { setIsFormValid } = useContext(PageContext) ?? {};
+     const { luks } = useContext(StorageContext);
++    const [fieldsValid, setFieldsValid] = useState(false);
++    const passphraseAllowed = isAscii(luks.passphrase ?? "");
++
++    // the policy of the passphrase is not strict: the rules are shown, but only this effect refuses a passphrase that is not ASCII
++    useEffect(() => {
++        if (luks.encrypted) {
++            setIsFormValid(fieldsValid && passphraseAllowed);
++        }
++    }, [luks.encrypted, fieldsValid, passphraseAllowed, setIsFormValid]);
++
+     const luksPolicy = useContext(RuntimeContext).passwordPolicies.luks;
+     const { plannedVconsole } = useContext(LanguageContext);
+ 
+@@ -95,7 +107,7 @@
+               setConfirmPassword={(value) => dispatch(setLuksEncryptionDataAction({ confirmPassphrase: value }))}
+               confirmPasswordLabel={_("Confirm passphrase")}
+               rules={[ruleLength, ruleAscii]}
+-              setIsValid={setIsFormValid}
++              setIsValid={setFieldsValid}
+             />
+         </>
+     );

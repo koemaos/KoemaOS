@@ -8,6 +8,7 @@ Target = usr/share/applications/qv4l2.desktop
 Target = usr/share/applications/qvidcap.desktop
 Target = usr/share/applications/vim.desktop
 Target = usr/share/applications/cups.desktop
+Target = usr/share/applications/lstopo.desktop
 
 [Action]
 Description = Hiding launchers that are noise from the Menu Iniciar...

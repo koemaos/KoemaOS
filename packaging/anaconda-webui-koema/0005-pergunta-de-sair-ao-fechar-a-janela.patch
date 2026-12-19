@@ -1,6 +1,6 @@
-diff -ruN a/src/apis/localization.js b/src/apis/localization.js
+diff --color -ruN a/src/apis/localization.js b/src/apis/localization.js
 --- a/src/apis/localization.js	2026-09-15 11:24:38.000000000 -0300
-+++ b/src/apis/localization.js	2026-12-13 05:53:32.113557724 -0300
++++ b/src/apis/localization.js	2026-12-17 22:31:11.520568632 -0300
 @@ -7,6 +7,7 @@
  
  import { getKeyboardConfigurationAction, getKeyboardLayoutsAction, getLanguageAction, getLanguagesAction, setLanguageKickstartedAction } from "../actions/localization-actions.js";
@@ -18,25 +18,36 @@ diff -ruN a/src/apis/localization.js b/src/apis/localization.js
      }
      setLocale({ locale: language });
  };
-diff -ruN a/src/components/app.jsx b/src/components/app.jsx
---- a/src/components/app.jsx	2026-12-13 05:53:37.698334207 -0300
-+++ b/src/components/app.jsx	2026-12-13 05:53:32.113476979 -0300
-@@ -12,7 +12,7 @@
+diff --color -ruN a/src/components/app.jsx b/src/components/app.jsx
+--- a/src/components/app.jsx	2026-12-17 22:31:11.506083242 -0300
++++ b/src/components/app.jsx	2026-12-17 22:31:22.735201773 -0300
+@@ -12,7 +12,8 @@
  import { initialState, reducer, useReducerWithThunk } from "../reducer.js";
  
  import { getInstallerConfValue, parseAnacondaConfBool, readConf } from "../helpers/conf.js";
 -import { isExiting } from "../helpers/exit.js";
 +import { isExiting, isReloading } from "../helpers/exit.js";
++import { asksBeforeLeaving } from "../koema/koema-saida.js";
  import { debug } from "../helpers/log.js";
  import { getAnacondaUIVersion, getAnacondaVersion } from "../helpers/product.js";
  
-@@ -56,7 +56,12 @@
+@@ -49,6 +50,9 @@
+     const address = useAddress(onCritFail);
+     const automatedInstall = parseAnacondaConfBool(getInstallerConfValue(conf, "Runtime", "automated_install"));
+     const pauseAtSummary = parseAnacondaConfBool(getInstallerConfValue(conf, "Runtime", "pause_at_summary"));
++    // the handler below is registered once: it reads the status when the window closes, not when it was registered
++    const installationStatusRef = useRef(installationStatus);
++    installationStatusRef.current = installationStatus;
+ 
+     useEffect(() => {
+         if (!address) {
+@@ -56,7 +60,12 @@
          }
  
          // Before unload ask the user for verification
 -        const preventExit = () => {
 +        const preventExit = (event) => {
-+            if (isReloading()) {
++            if (!asksBeforeLeaving({ exiting: isExiting(), installationStatus: installationStatusRef.current, reloading: isReloading() })) {
 +                return undefined;
 +            }
 +            // the browser asks only when the event is cancelled, a returned string alone is not enough
@@ -44,9 +55,9 @@ diff -ruN a/src/components/app.jsx b/src/components/app.jsx
              return "";
          };
  
-diff -ruN a/src/components/localization/InstallationLanguage.jsx b/src/components/localization/InstallationLanguage.jsx
+diff --color -ruN a/src/components/localization/InstallationLanguage.jsx b/src/components/localization/InstallationLanguage.jsx
 --- a/src/components/localization/InstallationLanguage.jsx	2026-09-15 11:24:38.000000000 -0300
-+++ b/src/components/localization/InstallationLanguage.jsx	2026-12-13 05:53:32.113637475 -0300
++++ b/src/components/localization/InstallationLanguage.jsx	2026-12-17 22:31:11.520674259 -0300
 @@ -18,6 +18,7 @@
      getLangCookie,
      setLangCookie
@@ -64,15 +75,15 @@ diff -ruN a/src/components/localization/InstallationLanguage.jsx b/src/component
              }
              setLocale({ locale: this.props.language });
          } catch (e) {
-diff -ruN a/src/helpers/exit.js b/src/helpers/exit.js
+diff --color -ruN a/src/helpers/exit.js b/src/helpers/exit.js
 --- a/src/helpers/exit.js	2026-09-15 11:24:38.000000000 -0300
-+++ b/src/helpers/exit.js	2026-12-13 05:53:32.113387080 -0300
++++ b/src/helpers/exit.js	2026-12-17 22:31:33.531065359 -0300
 @@ -14,6 +14,17 @@
  
  export const isExiting = () => _isExiting;
  
-+// The page asks the browser to confirm before it is left (the window closed), but not when it reloads
-+// itself (the language changed): those go through reloadPage().
++// The page's own reloads (the language changed) go through reloadPage(): they never ask the browser to confirm
++// (see asksBeforeLeaving in koema/koema-saida.js, which says when closing the window does).
 +let _isReloading = false;
 +
 +export const isReloading = () => _isReloading;

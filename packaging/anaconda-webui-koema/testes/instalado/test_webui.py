@@ -53,7 +53,7 @@ class Package(unittest.TestCase):
     def test_the_page_is_the_one_built_here_not_the_ready_made_one(self):
         # the ready-made page has the Fedora feedback QR code and forum link (patch 0001 takes them out)
         self.assertFalse(os.path.exists(PAGE + "/qr-code-feedback.svg"))
-        for name in sorted(os.listdir(PAGE)):
+        for name in sorted(n for n in os.listdir(PAGE) if os.path.isfile(os.path.join(PAGE, n))):
             self.assertNotIn(b"discussion.fedoraproject.org", read(name), name)
         # a production build: minified, so a few hundred lines, not the many thousands of a development one
         self.assertLess(read("index.js.gz").count(b"\n"), 2000)
@@ -75,14 +75,19 @@ class Package(unittest.TestCase):
     def test_the_window_shows_the_page_and_nothing_else(self):
         theme = "/usr/share/anaconda/firefox-theme/koemaos"
         css = open(theme + "/chrome/userChrome.css").read()
-        # the whole toolbox is hidden whatever the number of tabs: no :has(tab:only-of-type) condition
+        # the bars are hidden whatever the number of tabs (no :has(tab:only-of-type) condition); the tab strip
+        # stays as the title bar, in the installer's colours
+        for bar in ("#nav-bar", "#PersonalToolbar", "#toolbar-menubar", "#new-tab-button"):
+            self.assertIn(bar, css)
+        self.assertIn("display: none !important", css)
         self.assertIn("#navigator-toolbox", css)
-        self.assertIn("visibility: collapse !important", css)
         self.assertNotIn("only-of-type", css)
         prefs = open(theme + "/user.js").read()
         self.assertIn('user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);', prefs)
         self.assertIn('user_pref("devtools.policy.disabled", true);', prefs)
         self.assertIn('user_pref("dom.require_user_interaction_for_beforeunload", false);', prefs)
+        # a Firefox that had to be killed (the reopening) does not offer the old session
+        self.assertIn('user_pref("browser.sessionstore.resume_from_crash", false);', prefs)
         self.assertIn('user_pref("intl.accept_languages", "pt-BR, pt, en-US, en");', prefs)
         self.assertIn('"sizemode":"maximized"', open(theme + "/xulstore.json").read())
         # the upstream profiles of Fedora's live and installer are not installed
@@ -104,6 +109,26 @@ class Package(unittest.TestCase):
         self.assertEqual(subprocess.run(["/usr/libexec/anaconda/webui-desktop", "-r", "1"],
                                         capture_output=True).returncode, 1)
 
+    def test_the_window_is_reopened_in_the_language_chosen_on_the_first_screen(self):
+        script = open("/usr/libexec/anaconda/webui-desktop").read()
+        # the request is data: a locale name of the shape xx_YY.UTF-8 that `locale -a` lists, read, never run
+        self.assertIn("REQUEST_FILE=/run/anaconda/webui-firefox-reopen", script)
+        self.assertIn(r"^[a-z]{2,3}_[A-Z]{2}\.UTF-8$", script)
+        self.assertIn("locale -a", script)
+        self.assertNotRegex(script, r"\b(eval|source)\b.*REQUEST_FILE|\.\s+\"?\$REQUEST_FILE")
+        # a request left by an earlier run is removed before every start of Firefox, and when the script ends
+        self.assertRegex(script, r'start_firefox\(\) \{\n[^\n]*\n\s*rm -f "\$REQUEST_FILE"')
+        self.assertIn("rm -f /run/anaconda/webui-firefox-reopen /run/anaconda/webui-firefox-lang", script)
+        # Firefox is ended with SIGTERM (a normal quit) and started again on the same profile; any other end ends the script
+        self.assertIn('pkill -TERM -P "$BLOCK_ON_PID"', script)
+        self.assertEqual(script.count("--profile"), 1)
+        self.assertIn('[ -e "$REQUEST_FILE" ] || exit "$status"', script)
+        # the page asks (only when its language differs from Firefox's) through the two files, and never with the browser's box
+        js = read("index.js.gz").decode()
+        self.assertIn("/run/anaconda/webui-firefox-lang", js)
+        self.assertIn("/run/anaconda/webui-firefox-reopen", js)
+        self.assertRegex(js, r'=>\w+\(\w+\)!==""&&\w+\(\w+\)!==""&&\w+\(\w+\)!==\w+\(\w+\)')
+
     def test_the_page_says_koemaos_and_not_fedora_nor_bugzilla(self):
         index = open(PAGE + "/index.html").read()
         self.assertIn("<title translate>Install KoemaOS</title>", index)
@@ -121,11 +146,14 @@ class Package(unittest.TestCase):
         self.assertIn(b"Report this problem at $0.", js)
         self.assertEqual([n for n in os.listdir(PAGE) if "bugzilla" in n.lower()], [])
 
-    def test_closing_the_window_asks_to_confirm_and_a_reload_of_the_page_does_not(self):
+    def test_closing_the_window_asks_to_confirm_only_while_the_installation_runs(self):
         js = read("index.js.gz").decode()
-        # the handler cancels the event (Firefox asks only then) unless the page is reloading itself...
-        self.assertRegex(js, r'=>\{if\(!\w+\(\)\)return \w+\.preventDefault\(\),""\};window\.addEventListener\("beforeunload"')
-        # ...and the page's own reloads (the language) go through a function that says so first
+        # the handler cancels the event (Firefox asks only then) when the rule says so...
+        self.assertRegex(js, r'=>\{if\(\w+\(\{exiting:\w+\(\),installationStatus:\w+\.current,reloading:\w+\(\)\}\)\)'
+                             r'return \w+\.preventDefault\(\),""\};window\.addEventListener\("beforeunload"')
+        # ...and the rule (koema-saida.js) is the installation running, the page neither exiting nor reloading itself
+        self.assertRegex(js, r'=>\w+==="running"&&!\w+&&!\w+')
+        # the page's own reloads (the language) go through a function that says so first
         self.assertRegex(js, r"=>\{\w+=!0,window\.location\.reload\(!0\)\}")
 
     def test_portuguese_and_spanish_are_translated(self):
@@ -134,7 +162,7 @@ class Package(unittest.TestCase):
         self.assertIn("Bem-vindo. Vamos instalar o $0 agora.".encode(), pt)
         es = read("po.es.js.gz")
         self.assertIn(b'"language": "es"', es)
-        self.assertIn("Le damos la bienvenida. Ahora instalemos $0.".encode(), es)
+        self.assertIn("Te damos la bienvenida. Instalemos $0 ahora.".encode(), es)
         self.assertTrue(os.path.exists(PAGE + "/po.manifest.pt_BR.js.gz"))
         self.assertTrue(os.path.exists(PAGE + "/po.manifest.es.js.gz"))
 

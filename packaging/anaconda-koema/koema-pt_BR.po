@@ -255,3 +255,7 @@ msgstr "Quer mesmo sair?"
 # Patch 0038: the summary when the system goes to a USB disk
 msgid "The disk is USB: the whole system goes on it, with its own EFI partition and its boot loader, so it starts on any computer. The other disks of this computer and the boot entries in its firmware are not changed."
 msgstr "O disco é USB: o sistema inteiro vai nele, com a partição EFI e o gerenciador de boot dele, então ele inicia em qualquer computador. Os outros discos deste computador e as entradas de boot do firmware dele não são alterados."
+
+# The progress of the installation (the same text as Fedora's; Fedora's Spanish has it as a fuzzy entry, which is not used)
+msgid "Finalizing installation"
+msgstr "Finalizando a instalação"

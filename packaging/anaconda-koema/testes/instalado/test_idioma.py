@@ -25,6 +25,12 @@ class Zone(unittest.TestCase):
     def test_portuguese_of_brazil_suggests_sao_paulo(self):
         self.assertEqual(get_suggested_timezone("pt_BR.UTF-8"), "America/Sao_Paulo")
 
+    def test_spanish_of_mexico_suggests_mexico_city_and_the_others_their_own(self):
+        # langtable lists Tijuana first for es_MX
+        self.assertEqual(get_suggested_timezone("es_MX.UTF-8"), "America/Mexico_City")
+        self.assertEqual(get_suggested_timezone("es_ES.UTF-8"), "Europe/Madrid")
+        self.assertEqual(get_suggested_timezone("es_CO.UTF-8"), "America/Bogota")
+
     def test_a_bad_locale_suggests_nothing(self):
         self.assertEqual(get_suggested_timezone("nao e locale"), "")
 
@@ -135,13 +141,13 @@ class Keyboard(unittest.TestCase):
 class Catalog(unittest.TestCase):
     # The Arch container image has NoExtract = usr/share/locale/*: the files are in the package but
     # not on disk there, so the listing is checked and the content only where it is extracted.
-    def _catalog(self, domain, package):
+    def _catalog(self, domain, package, lang="pt_BR"):
         listed = subprocess.run(["pacman", "-Ql", package], capture_output=True, text=True).stdout
-        path = "/usr/share/locale/pt_BR/LC_MESSAGES/%s.mo" % domain
+        path = "/usr/share/locale/%s/LC_MESSAGES/%s.mo" % (lang, domain)
         self.assertIn(path, listed)
         if not os.path.exists(path):
             self.skipTest("the container does not extract usr/share/locale")
-        return gettext.translation(domain, languages=["pt_BR"])
+        return gettext.translation(domain, languages=[lang])
 
     def test_the_installer_speaks_portuguese(self):
         tr = self._catalog("anaconda", "anaconda-koema")
@@ -149,6 +155,20 @@ class Catalog(unittest.TestCase):
         # our own strings, from koema-pt_BR.po
         self.assertTrue(tr.gettext("Nothing was erased. Choose the disk again to go on.")
                         .startswith("Nada foi apagado"))
+
+    def test_the_installer_speaks_spanish(self):
+        tr = self._catalog("anaconda", "anaconda-koema", "es")
+        self.assertEqual(tr.gettext("Time settings"), "Ajustes de hora")
+        # our own strings, from koema-es.po
+        self.assertTrue(tr.gettext("Nothing was erased. Choose the disk again to go on.")
+                        .startswith("No se borró nada"))
+
+    def test_the_installer_offers_spanish_beside_portuguese(self):
+        from pyanaconda.localization import get_available_translations
+        langs = list(get_available_translations())
+        # languages, not locales: pt_BR's catalog is offered as "pt" (get_language_id), its locales below it
+        for lang in ("en", "pt", "es"):
+            self.assertIn(lang, langs)
 
     def test_the_simpleline_prompt_is_translated(self):
         tr = self._catalog("python-simpleline", "python-simpleline")

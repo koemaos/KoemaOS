@@ -1,0 +1,59 @@
+diff --color -ruN a/src/components/localization/InstallationLanguage.jsx b/src/components/localization/InstallationLanguage.jsx
+--- a/src/components/localization/InstallationLanguage.jsx
++++ b/src/components/localization/InstallationLanguage.jsx
+@@ -18,7 +18,7 @@
+     getLangCookie,
+     setLangCookie
+ } from "../../helpers/language.js";
+-import { reloadPage } from "../../helpers/exit.js";
++import { reloadPage, reopenFirefox } from "../../helpers/exit.js";
+ import { error as loggerError } from "../../helpers/log.js";
+ 
+ import { BoasVindas, Plumagem } from "../../koema/koema-componentes.jsx";
+@@ -167,6 +167,7 @@
+                         setLangCookie({ cockpitLang: convertToCockpitLang({ lang: getLocaleId(localeItem) }) });
+                         setLanguage({ lang: getLocaleId(localeItem) })
+                                 .then(() => setLocale({ locale: getLocaleId(localeItem) }))
++                                .then(() => reopenFirefox(getLocaleId(localeItem)))
+                                 .catch(ex => {
+                                     this.context?.setStepNotification?.({
+                                         step: SCREEN_ID,
+diff --color -ruN a/src/helpers/exit.js b/src/helpers/exit.js
+--- a/src/helpers/exit.js
++++ b/src/helpers/exit.js
+@@ -5,6 +5,7 @@
+ import cockpit from "cockpit";
+ 
+ import { exitInstaller, setRebootData } from "../apis/runtime.js";
++import { reopensFirefox } from "../koema/koema-saida.js";
+ 
+ import { debug, error } from "./log.js";
+ 
+@@ -25,6 +26,27 @@
+     window.location.reload(true);
+ };
+ 
++// The language chosen on the first screen. webui-desktop (which shows this page in Firefox) tells, in the first
++// file, the language Firefox shows its own interface in (the box that asks to confirm closing the window); when
++// the chosen one differs, the second file asks it to reopen Firefox in the chosen one (the page comes back
++// from the installer, which keeps what was chosen). The page leaving for this reason never asks the browser.
++export const reopenFirefox = (chosen) => {
++    const langFile = cockpit.file("/run/anaconda/webui-firefox-lang", { superuser: "try" });
++
++    return langFile.read()
++            .then(firefoxLang => {
++                if (!reopensFirefox({ chosen, firefoxLang })) {
++                    return null;
++                }
++                _isReloading = true;
++                // if nothing reopens (the page runs outside webui-desktop), closing the window asks again
++                window.setTimeout(() => { _isReloading = false }, 15000);
++                return cockpit.file("/run/anaconda/webui-firefox-reopen", { superuser: "try" }).replace(chosen);
++            })
++            .catch(exc => error("Failed to ask for Firefox to be reopened:", exc.message))
++            .finally(langFile.close);
++};
++
+ export const rebootSystem = () => {
+     setRebootData({
+         action: cockpit.variant("i", KS_REBOOT),

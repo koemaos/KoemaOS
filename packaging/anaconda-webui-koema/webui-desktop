@@ -39,6 +39,7 @@ cleanup() {
     trap - EXIT
     [ -z "$BLOCK_ON_PID" ] || kill "$BLOCK_ON_PID" 2>/dev/null
     [ -z "$BROWSER_HOME" ] || rm -rf "$BROWSER_HOME"
+    rm -f /run/anaconda/webui-firefox-reopen /run/anaconda/webui-firefox-lang
     systemctl stop webui-cockpit-ws
 }
 trap cleanup EXIT
@@ -90,12 +91,63 @@ runuser -u "$USER_NAME" -- mkdir -p "$PROFILE"
 cp -a "$THEME_DIR/." "$PROFILE/"
 chown -R "$USER_NAME" "$PROFILE"
 
+# The language of Firefox's own interface (the box that asks to confirm closing the window) is the one Firefox
+# starts in. When the person picks another language on the installer's first screen, the page asks for Firefox to
+# be reopened in it: it writes the locale name to REQUEST_FILE (as root, through the web service's bridge). The
+# request is DATA: only a name like xx_YY.UTF-8 that `locale -a` lists is taken, it is never run or evaluated, and
+# anything else reopens Firefox in the language it already had. FIREFOX_LANG_FILE tells the page which language
+# Firefox shows now, so the page asks only when the chosen one differs.
+REQUEST_FILE=/run/anaconda/webui-firefox-reopen
+FIREFOX_LANG_FILE=/run/anaconda/webui-firefox-lang
+FIREFOX_LANG=${LC_ALL:-${LANG:-}}
+
+# valid_locale NAME: a locale name of the shape xx_YY.UTF-8 that is generated on this system
+valid_locale() {
+    [[ $1 =~ ^[a-z]{2,3}_[A-Z]{2}\.UTF-8$ ]] || return 1
+    locale -a 2>/dev/null | grep -qxF "${1%.UTF-8}.utf8"
+}
+
 # MOZ_GTK_TITLEBAR_DECORATION=client: the title bar is Firefox's own tab strip, which the profile dresses in the
 # colours of the installer and reduces to the title of the page and the window buttons (the system's bar would
 # read "<title> - Mozilla Firefox" in the colours of the toolkit)
-HOME="$BROWSER_HOME" runuser -u "$USER_NAME" -- env \
-    HOME="$BROWSER_HOME" XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$WAYLAND" \
-    MOZ_ENABLE_WAYLAND=1 MOZ_APP_REMOTINGNAME="$APP_ID" MOZ_GTK_TITLEBAR_DECORATION=client \
-    firefox --new-instance --profile "$PROFILE" --name "$APP_ID" --class "$APP_ID" "$URL" &
-BLOCK_ON_PID=$!
-wait "$BLOCK_ON_PID"
+start_firefox() {
+    # a request left by an earlier run, or already served, must not reopen anything
+    rm -f "$REQUEST_FILE"
+    printf '%s\n' "$FIREFOX_LANG" > "$FIREFOX_LANG_FILE"
+    chmod 644 "$FIREFOX_LANG_FILE"
+    HOME="$BROWSER_HOME" runuser -u "$USER_NAME" -- env \
+        HOME="$BROWSER_HOME" XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$WAYLAND" \
+        MOZ_ENABLE_WAYLAND=1 MOZ_APP_REMOTINGNAME="$APP_ID" MOZ_GTK_TITLEBAR_DECORATION=client \
+        ${FIREFOX_LANG:+LC_ALL="$FIREFOX_LANG"} \
+        firefox --new-instance --profile "$PROFILE" --name "$APP_ID" --class "$APP_ID" "$URL" &
+    BLOCK_ON_PID=$!
+}
+
+# SIGTERM to Firefox itself (the child of runuser, which would SIGKILL it 2 s after a signal of its own): it quits
+# the way "Quit" does, saves its state and removes the profile's lock. Only if it has not gone in 20 s, SIGKILL,
+# so the loop goes on (the profile then looks like a crash: firefox-user.js says not to offer the old session)
+stop_firefox() {
+    pkill -TERM -P "$BLOCK_ON_PID" 2>/dev/null || true
+    for _ in $(seq 40); do
+        kill -0 "$BLOCK_ON_PID" 2>/dev/null || return 0
+        sleep 0.5
+    done
+    pkill -KILL -P "$BLOCK_ON_PID" 2>/dev/null || true
+    kill -KILL "$BLOCK_ON_PID" 2>/dev/null || true
+}
+
+while :; do
+    start_firefox
+    # the script ends with Firefox, unless the page asks for it to be reopened meanwhile
+    while kill -0 "$BLOCK_ON_PID" 2>/dev/null && [ ! -e "$REQUEST_FILE" ]; do
+        sleep 0.5
+    done
+    [ -e "$REQUEST_FILE" ] && stop_firefox
+    status=0
+    wait "$BLOCK_ON_PID" || status=$?
+    [ -e "$REQUEST_FILE" ] || exit "$status"
+    requested=
+    IFS= read -r -n 64 requested < "$REQUEST_FILE" || true
+    rm -f "$REQUEST_FILE"
+    ! valid_locale "$requested" || FIREFOX_LANG=$requested
+done

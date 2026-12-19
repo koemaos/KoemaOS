@@ -1,14 +1,19 @@
 # KoemaOS GRUB theme (GPL-3.0-or-later; the art is the project's own, the font is Inter, SIL OFL 1.1).
-# Adapted from the model in the identity kit. The PKGBUILD makes theme.txt (Portuguese),
-# theme-en.txt and theme-es.txt from this file: only @TIMEOUT@ and @HELP@ change.
-# The positions are percentages of the screen; the menu is a fixed 768 px so the titles keep the
-# room they have at 1920x1080 on a 1024x768 screen too. The terminal box is transparent on purpose:
-# the "Loading Linux" lines show over the background.
+# Adapted from the model in the identity kit. monta-tema.sh makes theme.txt (Portuguese), theme-en.txt and
+# theme-es.txt from this file, and the same three at every scale it is asked for: only the two texts
+# change with the language, and the sizes in pixels with the scale.
+#
+# The positions are percentages of the screen. Fonts, icons and the size of the menu cannot be (GRUB only
+# knows pixels for them), so they are made for a scale: 100 is what a 1080-line screen needs, 133 is for 1440
+# lines and 200 for 2160, and `koema-boot grub-tema` picks the one for the screen it is installed on.
+# The menu is a fixed 768 px at scale 100 so the titles keep the room they have at 1920x1080 on a
+# 1024x768 screen too. The terminal box is transparent on purpose: the "Loading Linux" lines show over the
+# background.
 
 title-text: ""
 desktop-image: "fundo.png"
 desktop-color: "#0B1E36"
-terminal-font: "Inter Regular 16"
+terminal-font: "Inter Regular @F16@"
 terminal-box: "terminal_box_*.png"
 terminal-left: "0"
 terminal-top: "0"
@@ -17,28 +22,36 @@ terminal-height: "100%"
 terminal-border: "0"
 
 + image {
-    left = 50%-210
+    left = 50%-@LOGO_L@
     top = 13%
+    width = @LOGO_W@
+    height = @LOGO_H@
     file = "logo.png"
 }
 
 + boot_menu {
-    left = 50%-384
+    left = 50%-@MENU_L@
     top = 32%
-    width = 768
+    width = @MENU_W@
     height = 48%
-    item_font = "Inter Regular 20"
+    item_font = "Inter Regular @F20@"
     item_color = "#D8E8F7"
-    selected_item_font = "Inter Regular 20"
+    selected_item_font = "Inter Regular @F20@"
     selected_item_color = "#FFFFFF"
-    item_height = 52
-    item_padding = 18
-    item_spacing = 8
-    icon_width = 32
-    icon_height = 32
-    item_icon_space = 18
+    item_height = @ITEM_H@
+    item_padding = @ITEM_P@
+    item_spacing = @ITEM_S@
+    icon_width = @ICON@
+    icon_height = @ICON@
+    item_icon_space = @ITEM_P@
     selected_item_pixmap_style = "select_*.png"
-    scrollbar = false
+    # the scrollbar of GRUB is drawn inside a menu box and not without one: this one is empty (a transparent pixel)
+    menu_pixmap_style = "terminal_box_*.png"
+    scrollbar = true
+    scrollbar_thumb = "scroll_thumb@SCROLL@_*.png"
+    scrollbar_width = @SCROLL@
+    scrollbar_slice = "center"
+    scrollbar_right_pad = @SCROLL_P@
 }
 
 + label {
@@ -48,7 +61,7 @@ terminal-border: "0"
     width = 100%
     align = "center"
     color = "#A9B2BF"
-    font = "Inter Regular 16"
+    font = "Inter Regular @F16@"
     text = "@TIMEOUT@"
 }
 
@@ -58,6 +71,6 @@ terminal-border: "0"
     width = 100%
     align = "center"
     color = "#6E7785"
-    font = "Inter Regular 14"
+    font = "Inter Regular @F14@"
     text = "@HELP@"
 }

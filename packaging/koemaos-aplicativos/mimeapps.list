@@ -41,3 +41,8 @@ x-scheme-handler/https=firefox.desktop
 text/html=firefox.desktop
 application/xhtml+xml=firefox.desktop
 application/pdf=firefox.desktop
+
+# videos open in the browser until KoemaOS has a media player of its own: these lines name it then
+video/mp4=firefox.desktop
+video/webm=firefox.desktop
+video/x-matroska=firefox.desktop

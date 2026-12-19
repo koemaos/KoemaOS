@@ -1,10 +1,10 @@
 # Maintainer: Koema Project
-# Builds koema-lock from the KoemaDE release v0.2.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
+# Builds koema-lock from the KoemaDE release v0.3.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
 # the checksum once the tag exists; scripts/build-package.sh koema-lock runs it in an Arch container.
 # Its own package, like koema-login: the binary links GTK4 and gtk4-layer-shell, which koema-comp does not
 # (koema-comp only finds it beside itself or in PATH), and the PAM service file travels with it.
 pkgname=koema-lock
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="The KoemaOS lock screen: an ext-session-lock client in GTK4 that asks PAM for the password of the user"
 arch=(x86_64)
@@ -38,7 +38,7 @@ optdepends=(
 # the PAM file goes in /usr/lib/pam.d (Arch's pam reads it after /etc/pam.d, so an administrator's
 # /etc/pam.d/koema-lock wins); koema-comp and koema-lock accept either place
 source=("koema-$pkgver.tar.gz::https://github.com/koemaos/KoemaDE/archive/refs/tags/v$pkgver.tar.gz" koema-lock.pam)
-sha256sums=('ffda6a950e01b5d356fe0981698b8eaf509867077fdfeddd23d129fe6442ed2b'
+sha256sums=('02166c22b6203d78d8e995626525d5991cdc163387d99dd78cc00fbe8d3e84f3'
             '192d8e60a53d7cfa0d3355642eb78c0d7e1e0a2b0af0bb2548ebe93a9a404ebf')
 
 prepare() {

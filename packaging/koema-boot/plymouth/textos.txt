@@ -1,0 +1,3 @@
+pt|Digite a senha do disco|Digite a senha de recuperação do disco|Senha incorreta. Tente de novo.
+en|Enter the disk password|Enter the disk recovery password|Wrong password. Try again.
+es|Escribe la contraseña del disco|Escribe la contraseña de recuperación del disco|Contraseña incorrecta. Inténtalo de nuevo.

@@ -5,6 +5,7 @@
 Type = Path
 Operation = Upgrade
 Target = usr/share/plymouth/themes/koema/*
+Target = usr/share/plymouth/themes/koema-*/*
 Target = etc/mkinitcpio.conf.d/55-koema-plymouth.conf
 
 [Action]

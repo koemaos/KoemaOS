@@ -6,7 +6,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 DIST=${1:-}
-nosso="koema-alvo.js koema-alvo-geometria.js koema-visual.scss koema-componentes.jsx"
+nosso="koema-alvo.js koema-alvo-geometria.js koema-visual.scss koema-componentes.jsx koema-frase.js koema-saida.js koema-recuperacao.jsx"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # 1. nothing of React Bits or gsap in our files, our patches or the PKGBUILD's sources
@@ -17,7 +17,7 @@ for f in $nosso 00*.patch koema-img-*.svg firefox-user*.* webui-desktop; do
     fi
 done
 # 2. no new library: our code imports only each other, React and Cockpit
-for f in koema-alvo.js koema-alvo-geometria.js koema-componentes.jsx; do
+for f in koema-alvo.js koema-alvo-geometria.js koema-componentes.jsx koema-frase.js koema-saida.js koema-recuperacao.jsx; do
     grep -hE '(^import .*from |^\} from )"' "$f" | grep -vE 'from "(\./koema-[a-z-]+\.js|react|cockpit)"' && fail "$f imports something beyond React, Cockpit and our own files"
 done
 # 3. no address outside in our files (the namespace of SVG is the only http address)
@@ -49,6 +49,13 @@ grep -E '^  --pf-t--[a-z0-9-]+: var\(--k-' koema-storaged.css | while IFS= read 
     grep -qF -- "$l" koema-visual.scss || fail "a token line of the frame's stylesheet is not in the page's: $l"
 done
 grep -q 'prefers-color-scheme: dark' koema-storaged.css || fail "the frame has no dark background before its script runs (a white flash)"
+# the encrypted disk: a passphrase that is not ASCII is refused (not only warned about) and the page cannot go on without the recovery one
+grep -q '^+    isError: true' 0013-frase-do-disco-so-ascii.patch || fail "the ASCII rule of the passphrase is only a warning"
+grep -q 'recoveryAck' 0014-senha-de-recuperacao-do-disco.patch || fail "the encryption screen does not ask for the acknowledgement of the recovery passphrase"
+grep -q 'recovery-passphrase' 0014-senha-de-recuperacao-do-disco.patch || fail "the recovery passphrase is not written to the partitioning request"
+# closing the window: the page asks the browser to confirm only through the rule of koema-saida.js (the installation running)
+grep -q '^+import { asksBeforeLeaving } from "../koema/koema-saida.js";' 0005-pergunta-de-sair-ao-fechar-a-janela.patch || fail "the handler of the window closing does not use the rule of koema-saida.js"
+grep -q 'installationStatus === "running"' koema-saida.js || fail "the rule asks outside the installation running"
 # 5. the font is the installed one: the page ships no font file and asks for none from outside
 ls koema-img-*.svg >/dev/null
 grep -q 'inter-font' PKGBUILD || fail "the PKGBUILD does not depend on inter-font"

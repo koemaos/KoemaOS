@@ -12,6 +12,10 @@ user_pref("layout.css.has-selector.enabled", true);
 user_pref("devtools.policy.disabled", true);
 user_pref("browser.aboutConfig.showWarning", false);
 
+// The language of Firefox's own interface (the box that asks to confirm closing the window) is not set here: the
+// package's default (intl.locale.requested empty) follows LANG of the process that starts the window, which
+// koemaos-instalar sets, and uses the language package (firefox-i18n-*) of that language. It is fixed when
+// Firefox starts: the language chosen later on the first screen changes the page, not the box.
 // The first load of the page is in the language of the live system (the installer's own is only known after
 // it starts, and the page reloads itself in it): without this the first paint is in English
 user_pref("intl.accept_languages", "pt-BR, pt, en-US, en");
@@ -27,8 +31,10 @@ user_pref("datareporting.policy.firstRunURL", "");
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("trailhead.firstrun.didSeeAboutWelcome", true);
 
-// Closing the window asks to confirm even before the page was clicked on (the installer's page asks the
-// browser to confirm leaving it: a window closed by mistake would end the installation)
+// The box that asks to confirm closing the window (the page asks for it only while the installation runs,
+// see koema-saida.js) appears even if the page was not clicked on since it loaded: by default Firefox skips it
+// then, and a page that reconnects to an installation already running (or whose click was on another document)
+// would let the window close over a half written disk
 user_pref("dom.require_user_interaction_for_beforeunload", false);
 
 // Hide the bookmarks
@@ -66,3 +72,6 @@ user_pref("signon.rememberSignons", false);
 
 // Disable the translate popup
 user_pref("browser.translations.enable", false);
+// webui-desktop reopens Firefox when the language changes on the installer's first screen, ending it with
+// SIGTERM (a normal quit). If it ever has to be killed, the next start must not offer the "restore session" page
+user_pref("browser.sessionstore.resume_from_crash", false);

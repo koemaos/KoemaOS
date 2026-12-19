@@ -4,7 +4,7 @@
 # Arch container and checks it with the three local packages installed beside it.
 pkgname=koemaos
 pkgver=0.1.14
-pkgrel=3
+pkgrel=4
 pkgdesc='KoemaOS: the Koema desktop and the system services it needs, enabled by preset'
 arch=(any)
 url='https://github.com/koemaos/KoemaOS'
@@ -92,7 +92,7 @@ source=(
   start-here-koema.svg
 )
 sha256sums=(
-  3c4f43b531435f41f6da56389f421faef92b3af2a6bc243cf962b5f303093775
+  84cd43aa45d3d17919dea0afe948696481df6cc4b4459bedcfced2c00b9482ee
   65ae53cdc6fd4d323e8bab7796c0f743744d181897a349bccdc2e4259cf60cfc
   6d6fa3b3fc77836445c55e94d9da3d823ee8ed907e778e2014f8dde4a3c2b3fd
   2f1ec501efc2c2fd98ae4fcdaf696db0f88dfb652f17b87e6bdba2b0bf0642cd

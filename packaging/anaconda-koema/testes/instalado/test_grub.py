@@ -115,7 +115,9 @@ class Bios(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             os.makedirs(root + "/usr/share/koema-boot/grub")
             open(root + "/usr/share/koema-boot/grub/theme.txt", "w").close()
-            with mock.patch.object(conf.target, "_system_root", root, create=True), \
+            # the property itself: the theme is looked for under system_root, which _system_root does not reach
+            with mock.patch.object(type(conf.target), "system_root", new_callable=mock.PropertyMock,
+                                   return_value=root), \
                     mock.patch.object(grub2.GRUB2, "write_defaults"), \
                     mock.patch.object(grub2.GRUB2, "config_file", "/boot/grub/grub.cfg", create=True), \
                     mock.patch.object(grub2.util, "execWithRedirect", return_value=0) as run:
@@ -134,7 +136,9 @@ class Bios(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             os.makedirs(root + "/usr/share/koema-boot/grub")
             open(root + "/usr/share/koema-boot/grub/theme.txt", "w").close()
-            with mock.patch.object(conf.target, "_system_root", root, create=True), \
+            # the property itself: the theme is looked for under system_root, which _system_root does not reach
+            with mock.patch.object(type(conf.target), "system_root", new_callable=mock.PropertyMock,
+                                   return_value=root), \
                     mock.patch.object(grub2.GRUB2, "write_defaults"), \
                     mock.patch.object(grub2.GRUB2, "config_file", "/boot/grub/grub.cfg", create=True), \
                     mock.patch.object(grub2.util, "execWithRedirect", side_effect=run):

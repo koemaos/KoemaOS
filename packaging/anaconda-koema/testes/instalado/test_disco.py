@@ -33,7 +33,8 @@ class FileBackedDisk(unittest.TestCase):
         subprocess.run(["mkfs.ext4", "-q", self.image], check=True)
         # the next free device, then its node (a container only has the nodes that existed when it was
         # made, and the kernel makes /dev/loopN on this very request), and only then the file is attached
-        self.loop = self.run_ok(["losetup", "-f"]).strip()
+        # the first word: a recent losetup adds " (lost)" when the node is not in /dev yet
+        self.loop = self.run_ok(["losetup", "-f"]).split()[0]
         if not os.path.exists(self.loop):
             numbers = open("/sys/block/%s/dev" % os.path.basename(self.loop)).read().strip().split(":")
             os.mknod(self.loop, 0o660 | stat.S_IFBLK, os.makedev(int(numbers[0]), int(numbers[1])))

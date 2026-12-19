@@ -1,0 +1,198 @@
+--- a/po/pt_BR.po
++++ b/po/pt_BR.po
+@@ -588,6 +588,30 @@
+ msgid "Only letters without accents, digits and the common symbols: it is typed when the computer starts, before any keyboard is loaded."
+ msgstr "Só letras sem acento, números e símbolos comuns: ela é digitada quando o computador liga, antes de qualquer teclado ser carregado."
+ 
++#: src/koema/koema-recuperacao.jsx
++msgid "Recovery passphrase"
++msgstr "Senha de recuperação"
++
++#: src/koema/koema-recuperacao.jsx
++msgid "It opens the disk if you forget the passphrase above. Write it down now, on paper: it is shown only on this screen and never again."
++msgstr "Ela abre o disco se você esquecer a frase secreta de cima. Anote-a agora, no papel: ela só aparece nesta tela e nunca mais será mostrada."
++
++#: src/koema/koema-recuperacao.jsx
++msgid "Type it all together, with no spaces. Anyone who has it can open the disk: keep it in a safe place."
++msgstr "Digite tudo junto, sem espaços. Quem tiver esta senha abre o disco: guarde-a num lugar seguro."
++
++#: src/koema/koema-recuperacao.jsx
++msgid "I wrote down the recovery passphrase"
++msgstr "Anotei a senha de recuperação"
++
++#: src/koema/koema-recuperacao.jsx
++msgid "The recovery passphrase was already shown and is not shown again. If you did not write it down, make a new one."
++msgstr "A senha de recuperação já foi mostrada e não aparece de novo. Se você não a anotou, crie outra."
++
++#: src/koema/koema-recuperacao.jsx
++msgid "Make a new recovery passphrase"
++msgstr "Criar outra senha de recuperação"
++
+ #: src/components/login/LoginPage.jsx:88
+ msgid "Enter PIN"
+ msgstr "Digite a senha"
+--- a/src/reducer.js
++++ b/src/reducer.js
+@@ -24,6 +24,10 @@
+         confirmPassphrase: "",
+         encrypted: false,
+         passphrase: "",
++        // the recovery passphrase (made by the page), whether the person said they wrote it down, and whether it was already shown
++        recoveryAck: false,
++        recoveryHidden: false,
++        recoveryPassphrase: "",
+     },
+     mountPoints: {},
+     partitioning: {},
+@@ -182,6 +186,9 @@
+         if (action.payload.encrypted === false) {
+             newLuksState.passphrase = "";
+             newLuksState.confirmPassphrase = "";
++            newLuksState.recoveryAck = false;
++            newLuksState.recoveryHidden = false;
++            newLuksState.recoveryPassphrase = "";
+         }
+ 
+         return {
+--- a/src/apis/storage_partitioning.js
++++ b/src/apis/storage_partitioning.js
+@@ -83,6 +83,20 @@
+ };
+ 
+ /**
++ * The second passphrase that also opens every encrypted device (the "recovery-passphrase" of the request)
++ *
++ * @param {string} partitioning     DBus path to a partitioning
++ * @param {string} passphrase       the recovery passphrase, empty for none
++ */
++export const partitioningSetRecoveryPassphrase = ({ partitioning, passphrase }) => {
++    return getPartitioningRequest({ partitioning })
++            .then(request => {
++                request["recovery-passphrase"] = cockpit.variant("s", passphrase);
++                return setPartitioningRequest({ partitioning, request });
++            });
++};
++
++/**
+  * @param {string} partitioning     DBus path to a partitioning
+  * @param {boolean} encrypt         True if partitions should be encrypted, False otherwise
+  */
+@@ -286,6 +300,9 @@
+     if (luks?.passphrase) {
+         await partitioningSetPassphrase({ partitioning, passphrase: luks.passphrase });
+     }
++    if (luks?.encrypted && luks?.recoveryPassphrase) {
++        await partitioningSetRecoveryPassphrase({ partitioning, passphrase: luks.recoveryPassphrase });
++    }
+ 
+     const [currentBootDrive, selectedDisks] = await Promise.all([
+         getBootloaderDrive(),
+--- a/src/components/storage/storage-configuration/DiskEncryption.jsx
++++ b/src/components/storage/storage-configuration/DiskEncryption.jsx
+@@ -23,7 +23,8 @@
+ 
+ import { PasswordFormFields, ruleLength } from "../../Password.jsx";
+ 
+-import { isAscii } from "../../../koema/koema-frase.js";
++import { isAscii, newRecoveryPassphrase } from "../../../koema/koema-frase.js";
++import { RecoveryPassphrase } from "../../../koema/koema-recuperacao.jsx";
+ 
+ import "./DiskEncryption.scss";
+ 
+@@ -58,9 +59,17 @@
+     // the policy of the passphrase is not strict: the rules are shown, but only this effect refuses a passphrase that is not ASCII
+     useEffect(() => {
+         if (luks.encrypted) {
+-            setIsFormValid(fieldsValid && passphraseAllowed);
++            // the person cannot go on without a recovery passphrase and without saying they wrote it down
++            setIsFormValid(fieldsValid && passphraseAllowed && !!luks.recoveryPassphrase && luks.recoveryAck);
+         }
+-    }, [luks.encrypted, fieldsValid, passphraseAllowed, setIsFormValid]);
++    }, [luks.encrypted, luks.recoveryPassphrase, luks.recoveryAck, fieldsValid, passphraseAllowed, setIsFormValid]);
++
++    // a recovery passphrase is made when the encryption is turned on
++    useEffect(() => {
++        if (luks.encrypted && !luks.recoveryPassphrase) {
++            dispatch(setLuksEncryptionDataAction({ recoveryAck: false, recoveryHidden: false, recoveryPassphrase: newRecoveryPassphrase() }));
++        }
++    }, [dispatch, luks.encrypted, luks.recoveryPassphrase]);
+ 
+     const luksPolicy = useContext(RuntimeContext).passwordPolicies.luks;
+     const { plannedVconsole } = useContext(LanguageContext);
+@@ -109,6 +118,14 @@
+               rules={[ruleLength, ruleAscii]}
+               setIsValid={setFieldsValid}
+             />
++            <RecoveryPassphrase
++              acknowledged={luks.recoveryAck}
++              hidden={luks.recoveryHidden}
++              idPrefix={idPrefix}
++              onAcknowledge={value => dispatch(setLuksEncryptionDataAction({ recoveryAck: value }))}
++              onNew={() => dispatch(setLuksEncryptionDataAction({ recoveryAck: false, recoveryHidden: false, recoveryPassphrase: newRecoveryPassphrase() }))}
++              passphrase={luks.recoveryPassphrase}
++            />
+         </>
+     );
+ 
+--- a/src/components/storage/storage-configuration/StorageConfiguration.jsx
++++ b/src/components/storage/storage-configuration/StorageConfiguration.jsx
+@@ -12,6 +12,7 @@
+ 
+ import { AnacondaWizardFooter } from "../../AnacondaWizardFooter.jsx";
+ import { createStorageValidationNotification } from "../Common.jsx";
++import { setLuksEncryptionDataAction } from "../../../actions/storage-actions.js";
+ import { DiskEncryption } from "./DiskEncryption.jsx";
+ 
+ const SCREEN_ID = "anaconda-screen-storage-configuration";
+@@ -25,9 +26,10 @@
+         () =>
+             <CustomFooter
+               luks={luks}
++              onApplied={() => dispatch(setLuksEncryptionDataAction({ recoveryHidden: true }))}
+               partitioning={partitioning.path}
+             />,
+-        [luks, partitioning.path]
++        [dispatch, luks, partitioning.path]
+     );
+ 
+     useWizardFooter(getFooter);
+@@ -44,7 +46,7 @@
+     );
+ };
+ 
+-const CustomFooter = ({ luks, partitioning }) => {
++const CustomFooter = ({ luks, onApplied, partitioning }) => {
+     const { setIsFormDisabled, setIsFormValid, setStepNotification } = useContext(PageContext) ?? {};
+     const step = SCREEN_ID;
+     const [partitioningApplied, setPartitioningApplied] = useState(false);
+@@ -62,6 +64,10 @@
+         setIsFormDisabled(true);
+         try {
+             const { validationReport } = await applyStorage({ luks, partitioning });
++            // the recovery passphrase was shown once: from here on the screen no longer shows it
++            if (luks.encrypted && luks.recoveryPassphrase) {
++                onApplied();
++            }
+             const notification = createStorageValidationNotification(validationReport, step);
+ 
+             setStepNotification(notification);
+--- a/src/hooks/Storage.jsx
++++ b/src/hooks/Storage.jsx
+@@ -25,6 +25,7 @@
+     partitioningSetEncrypt,
+     partitioningSetHomeReuse,
+     partitioningSetPassphrase,
++    partitioningSetRecoveryPassphrase,
+     resetPartitioning,
+ } from "../apis/storage_partitioning.js";
+ 
+@@ -229,6 +230,9 @@
+         currentPartitioning.requests[0].encrypted) {
+         await partitioningSetEncrypt({ encrypt: true, partitioning: part });
+         await partitioningSetPassphrase({ partitioning: part, passphrase: currentPartitioning.requests[0].passphrase });
++        if (currentPartitioning.requests[0]["recovery-passphrase"]) {
++            await partitioningSetRecoveryPassphrase({ partitioning: part, passphrase: currentPartitioning.requests[0]["recovery-passphrase"] });
++        }
+     }
+ 
+     return part;

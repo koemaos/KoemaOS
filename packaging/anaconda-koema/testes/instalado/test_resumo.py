@@ -69,7 +69,17 @@ class Confirm(unittest.TestCase):
         self.assertEqual(self.answer("no"), (InputState.PROCESSED_AND_CLOSE, False))
         self.assertEqual(self.answer("nao"), (InputState.PROCESSED_AND_CLOSE, False))
         self.assertEqual(self.answer("y")[0], InputState.DISCARDED)
+        self.assertEqual(self.answer("sim")[0], InputState.DISCARDED)
         self.assertEqual(self.answer("")[0], InputState.DISCARDED)
+
+    def test_si_is_taken_with_or_without_the_accent_in_spanish(self):
+        import os
+        from simpleline.render.screen import InputState
+        self.addCleanup(os.environ.pop, "LANGUAGE", None)
+        os.environ["LANGUAGE"] = "es"
+        for word in ("sí", "si", " SÍ "):
+            self.assertEqual(self.answer(word), (InputState.PROCESSED_AND_CLOSE, True))
+        self.assertEqual(self.answer("no"), (InputState.PROCESSED_AND_CLOSE, False))
 
 
 if __name__ == "__main__":

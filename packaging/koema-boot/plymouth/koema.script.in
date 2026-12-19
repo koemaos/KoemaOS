@@ -1,6 +1,7 @@
 # KoemaOS boot animation (GPL-3.0-or-later; the art is the project's). The Bia on #0B1E36 and, below her, the
 # ring of 60 frames (48 px, and 96 px for tall screens). Made for a 1080-line screen and scaled by the height.
-# While a passphrase is asked (the encrypted disk) the ring gives way to a box with the text in Portuguese.
+# While a passphrase is asked (the encrypted disk) the ring gives way to a box with the text in the language of the
+# system: monta-plymouth.sh makes this file three times, one theme per language (textos.txt has the words).
 # A mistyped passphrase is told apart from the first ask by its own bookkeeping: systemd asks again with the
 # same words (in English), so an ask with nothing typed yet, after one for the same words that was answered,
 # is a second try (erasing what was typed does not count). Another disk has other words.
@@ -88,11 +89,11 @@ fun password_callback(prompt, bullets) {
         retry = 0;
     }
     if (bullets == 0 && retry == 1 && typed_prompt == prompt) {
-        show_label("Senha incorreta. Tente de novo.", 1, 0.78, 0.55);
+        show_label("@ERRADA@", 1, 0.78, 0.55);
     } else if (lowered_has(prompt, "recovery")) {
-        show_label("Digite a senha de recuperação do disco", 0.85, 0.91, 0.97);
+        show_label("@RECUPERACAO@", 0.85, 0.91, 0.97);
     } else {
-        show_label("Digite a senha do disco", 0.85, 0.91, 0.97);
+        show_label("@SENHA@", 0.85, 0.91, 0.97);
     }
     if (bullets > 24) bullets = 24;
     spacing = 22 * s;

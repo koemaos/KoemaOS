@@ -1,0 +1,263 @@
+# Spanish (Latin American, neutral) for the strings KoemaOS added to Anaconda: the same msgids as koema-pt_BR.po.
+# The rest of the installer's translation is Fedora's (anaconda-l10n, see the PKGBUILD).
+# GPL-3.0-or-later, like the patches.
+msgid ""
+msgstr ""
+"Project-Id-Version: anaconda-koema\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Nothing was erased. Choose the disk again to go on."
+msgstr "No se borró nada. Elige el disco de nuevo para continuar."
+
+msgid "Will be erased:"
+msgstr "Se borrará:"
+
+msgid "Will be shrunk:"
+msgstr "Se reducirá:"
+
+msgid "Will be created:"
+msgstr "Se creará:"
+
+msgid "Stays as it is:"
+msgstr "Queda como está:"
+
+msgid "(nothing)"
+msgstr "(nada)"
+
+msgid ""
+"Back up your files before going on: what is erased or shrunk may not come "
+"back if something goes wrong."
+msgstr ""
+"Haz una copia de tus archivos antes de continuar: lo que se borre o se "
+"reduzca puede no volver si algo sale mal."
+
+msgid ""
+"(the EFI partition is used as it is: only the folder EFI/%s is added)"
+msgstr ""
+"(la partición EFI se aprovecha tal como está: solo se agrega la carpeta "
+"EFI/%s)"
+
+msgid ""
+"WARNING: Secure Boot is on in the firmware (the motherboard's setup) of this "
+"computer. KoemaOS's boot loader is not signed yet, so while Secure Boot "
+"stays on the computer will not start KoemaOS. Turn it off before going on: "
+"restart, enter the firmware setup (usually Del, F2 or F10 right after "
+"turning the computer on), find \"Secure Boot\" in the Security or Boot tab, "
+"set it to Disabled, save, and open the installer again."
+msgstr ""
+"ATENCIÓN: el Secure Boot está activado en el firmware (la configuración de "
+"la placa base) de esta computadora. El cargador de arranque de KoemaOS aún "
+"no está firmado y, mientras el Secure Boot siga activado, la computadora no "
+"iniciará KoemaOS. Desactívalo antes de continuar: reinicia, entra a la "
+"configuración del firmware (por lo general con Supr (Del), F2 o F10 justo al "
+"encender la computadora), busca \"Secure Boot\" en la pestaña Seguridad "
+"(Security) o Arranque (Boot), cámbialo a Desactivado (Disabled), guarda y "
+"abre el instalador de nuevo."
+
+msgid "Type '%(yes)s' to go on or '%(no)s' to cancel"
+msgstr "Escribe '%(yes)s' para continuar o '%(no)s' para cancelar"
+
+msgid "yes"
+msgstr "sí"
+
+msgid "no"
+msgstr "no"
+
+msgid "Go on with the installation?"
+msgstr "¿Continuar con la instalación?"
+
+msgid ""
+"This is not the KoemaOS live image (no /run/archiso): refusing to touch any "
+"disk. Use --koema-de-verdade to install for real anyway."
+msgstr ""
+"Esta no es la imagen de instalación de KoemaOS (no existe /run/archiso): me "
+"niego a tocar cualquier disco. Usa --koema-de-verdade para instalar de "
+"verdad de todos modos."
+
+msgid "Encrypt the disk"
+msgstr "Cifrar el disco"
+
+msgid ""
+"The passphrase of the disk is typed when the computer starts, before "
+"anything else is loaded, and it is asked at every boot. So that it types the "
+"same on any keyboard, use only letters without accents, digits and the "
+"common symbols (no ç, no accented letters). If you lose it, the files on the "
+"disk are lost: nothing opens the disk without it. You will have to type it "
+"twice."
+msgstr ""
+"La contraseña del disco se escribe cuando la computadora enciende, antes de "
+"que se cargue cualquier otra cosa, y se pide en cada arranque. Para que se "
+"escriba igual en cualquier teclado, usa solo letras sin acentos, números y "
+"los símbolos comunes (sin ñ, sin letras acentuadas). Si la pierdes, los "
+"archivos del disco se pierden: nada abre el disco sin ella. Tendrás que "
+"escribirla dos veces."
+
+msgid ""
+"This passphrase has characters that are not typed the same on every keyboard "
+"(accented letters, ç or other symbols). Use only letters without accents, "
+"digits and the common symbols, and try again."
+msgstr ""
+"Esta contraseña tiene caracteres que no se escriben igual en todos los "
+"teclados (letras acentuadas, ñ u otros símbolos). Usa solo letras sin "
+"acentos, números y los símbolos comunes, e inténtalo de nuevo."
+
+msgid ""
+"A recovery passphrase also opens the disk, in case you forget the first one. "
+"Write it down and keep it in a safe place: if you lose both passphrases, the "
+"files on the disk are lost for good.\n\nAdd a recovery passphrase?\n"
+msgstr ""
+"Una contraseña de recuperación también abre el disco, por si olvidas la "
+"primera. Anótala y guárdala en un lugar seguro: si pierdes las dos "
+"contraseñas, los archivos del disco se pierden para siempre.\n\n¿Agregar una "
+"contraseña de recuperación?\n"
+
+msgid "Recovery passphrase"
+msgstr "Contraseña de recuperación"
+
+msgid ""
+"Same rules as the first passphrase, and it must be a different one. You will "
+"have to type it twice."
+msgstr ""
+"Las mismas reglas de la primera contraseña, y debe ser distinta. Tendrás que "
+"escribirla dos veces."
+
+msgid "The recovery passphrase must differ from the first one."
+msgstr "La contraseña de recuperación debe ser distinta de la primera."
+
+msgid "Will be encrypted (the passphrase is asked at every boot):"
+msgstr "Se cifrará (la contraseña se pide en cada arranque):"
+
+msgid "Windows is hibernated or in fast startup, and its files are not in a state we may change. In Windows, turn off fast startup and hibernation (open a terminal as administrator and run: powercfg /h off) and shut down for real (hold Shift while clicking Shut down)."
+msgstr "Windows está hibernado o con el inicio rápido activado, y sus archivos no están en un estado que podamos modificar. En Windows, desactiva el inicio rápido y la hibernación (abre una terminal como administrador y ejecuta: powercfg /h off) y apaga de verdad (mantén presionada la tecla Shift al hacer clic en Apagar)."
+
+msgid "Windows left this volume marked as dirty (it was not shut down properly or asked for a disk check). Start Windows, run chkdsk /f, shut it down for real (hold Shift while clicking Shut down) and open the installer again."
+msgstr "Windows dejó este volumen marcado como sucio (no se apagó bien o pidió una revisión del disco). Inicia Windows, ejecuta chkdsk /f, apágalo de verdad (mantén presionada la tecla Shift al hacer clic en Apagar) y abre el instalador de nuevo."
+
+msgid "The file system of this volume is inconsistent. Start Windows, run chkdsk /f and open the installer again."
+msgstr "El sistema de archivos de este volumen es inconsistente. Inicia Windows, ejecuta chkdsk /f y abre el instalador de nuevo."
+
+msgid "The volume is in use by another program, so it cannot be shrunk now."
+msgstr "El volumen está en uso por otro programa, así que no se puede reducir ahora."
+
+msgid "This volume is encrypted with BitLocker, and the installer cannot shrink it. Start Windows, turn BitLocker off for this drive (decrypt it) or shrink the volume in Windows, and open the installer again."
+msgstr "Este volumen está cifrado con BitLocker y el instalador no puede reducirlo. Inicia Windows, desactiva BitLocker en esta unidad (descífrala) o reduce el volumen desde el propio Windows, y abre el instalador de nuevo."
+
+msgid "The installer could not read this volume's file system, so it is not offered."
+msgstr "El instalador no pudo leer el sistema de archivos de este volumen, así que no se ofrece."
+
+msgid "There is no room to take from it: the smallest it can be is %(min)s and it has %(size)s."
+msgstr "No hay espacio que quitarle: el tamaño mínimo posible es %(min)s y tiene %(size)s."
+
+msgid "The disk cannot fit both: Windows needs at least %(win)s here (the %(min)s it uses, plus %(margin)s free) and KoemaOS at least %(koema)s, and the disk has %(have)s for the two."
+msgstr "El disco no alcanza para los dos: Windows necesita al menos %(win)s aquí (los %(min)s que usa, más %(margin)s libres) y KoemaOS al menos %(koema)s, y el disco tiene %(have)s para ambos."
+
+msgid "Make room for KoemaOS"
+msgstr "Hacer espacio para KoemaOS"
+
+msgid "Looking at the partitions, this may take a moment..."
+msgstr "Examinando las particiones, esto puede tardar un poco..."
+
+msgid "%s used"
+msgstr "%s usados"
+
+msgid "The installer can shrink a Windows (NTFS) partition to make room for KoemaOS. Windows keeps at least %(margin)s free beyond the least it needs, and KoemaOS gets at least %(koema)s. Nothing is changed on the disk until you confirm the plan at the end, with the option to cancel."
+msgstr "El instalador puede reducir una partición de Windows (NTFS) para hacer espacio para KoemaOS. Windows se queda con al menos %(margin)s libres además del mínimo que necesita, y KoemaOS recibe al menos %(koema)s. No se cambia nada en el disco hasta que confirmes el plan al final, y ahí podrás cancelar."
+
+msgid "Free space on the disk now: %s"
+msgstr "Espacio libre en el disco ahora: %s"
+
+msgid "Partitions:"
+msgstr "Particiones:"
+
+msgid "it can be shrunk to %(min)s at the least"
+msgstr "se puede reducir hasta %(min)s, como mínimo"
+
+msgid "NOT OFFERED: %s"
+msgstr "NO SE OFRECE: %s"
+
+msgid "%(name)s has %(size)s. How much space should KoemaOS get, in GiB (from %(low)d to %(high)d)? The space is taken from the end of %(name)s; what stays is for Windows."
+msgstr "%(name)s tiene %(size)s. ¿Cuánto espacio debe recibir KoemaOS, en GiB (de %(low)d a %(high)d)? El espacio se toma del final de %(name)s; lo que queda es para Windows."
+
+msgid "Chosen: shrink %(name)s from %(old)s to %(new)s; KoemaOS gets %(koema)s. Nothing was written yet."
+msgstr "Elegido: reducir %(name)s de %(old)s a %(new)s; KoemaOS recibe %(koema)s. Aún no se escribió nada."
+
+msgid "GiB for KoemaOS, or 'b' to go back"
+msgstr "GiB para KoemaOS, o 'b' para volver"
+
+msgid "Number of the partition to shrink, 'u' to undo the choice, 'c' to continue or 'b' to go back to the disks"
+msgstr "Número de la partición a reducir, 'u' para deshacer la elección, 'c' para continuar o 'b' para volver a los discos"
+
+msgid "Type a number of GiB from %(low)d to %(high)d."
+msgstr "Escribe un número de GiB de %(low)d a %(high)d."
+
+msgid "Without shrinking anything the largest piece of free space of the disk (%(free)s) is less than the %(koema)s KoemaOS needs. Choose a partition to shrink or go back and choose another disk."
+msgstr "Sin reducir nada, el mayor bloque de espacio libre del disco (%(free)s) es menor que los %(koema)s que KoemaOS necesita. Elige una partición para reducir o vuelve y elige otro disco."
+
+msgid "KoemaOS needs one piece of free space; the largest piece now is %s."
+msgstr "KoemaOS necesita un solo bloque de espacio libre; el mayor bloque ahora es de %s."
+
+msgid "The disks already have a piece of free space of %(other)s, enough for KoemaOS: shrinking this partition would not give more."
+msgstr "Los discos ya tienen un bloque de espacio libre de %(other)s, suficiente para KoemaOS: reducir esta partición no daría más."
+
+msgid "The free space of the disks is in separate pieces, and KoemaOS needs one piece of at least %(koema)s. Shrinking this partition gives it at most %(best)s next to it (the other pieces have %(other)s at most)."
+msgstr "El espacio libre de los discos está en bloques separados, y KoemaOS necesita un solo bloque de al menos %(koema)s. Reducir esta partición le da como máximo %(best)s a su lado (los otros bloques tienen %(other)s como máximo)."
+
+msgid "The plan would leave KoemaOS only %(got)s (it needs at least %(koema)s): the free space of the disk is in pieces too small. Nothing was changed. Free more space in one place (shrink the partition next to the free space, or remove a partition you do not use, in Windows) and open the installer again."
+msgstr "El plan dejaría a KoemaOS solo %(got)s (necesita al menos %(koema)s): el espacio libre del disco está en bloques demasiado pequeños. No se cambió nada. Libera más espacio en un solo lugar (reduce la partición junto al espacio libre, o elimina en Windows una partición que no uses) y abre el instalador de nuevo."
+
+msgid "Type the number of one of the offered partitions, 'u', 'c' or 'b'."
+msgstr "Escribe el número de una de las particiones ofrecidas, 'u', 'c' o 'b'."
+
+msgid "Nothing was changed. Choose the disk again to go on."
+msgstr "No se cambió nada. Elige el disco de nuevo para continuar."
+
+msgid "Could not plan the shrinking of %(name)s: %(error)s"
+msgstr "No se pudo planear la reducción de %(name)s: %(error)s"
+
+msgid "After the installation, Windows checks the shrunk disk (chkdsk) the first time it starts: that is normal, let it finish."
+msgstr "Después de la instalación, Windows revisa el disco reducido (chkdsk) la primera vez que inicie: es normal, déjalo terminar."
+
+msgid "Windows did not close this volume properly (its state is still in Windows's memory, as after fast startup). In Windows, turn off fast startup and hibernation (open a terminal as administrator and run: powercfg /h off) and shut down for real (hold Shift while clicking Shut down)."
+msgstr "Windows no cerró bien este volumen (su estado aún está en la memoria de Windows, como después del inicio rápido). En Windows, desactiva el inicio rápido y la hibernación (abre una terminal como administrador y ejecuta: powercfg /h off) y apaga de verdad (mantén presionada la tecla Shift al hacer clic en Apagar)."
+
+msgid "The disk %(disk)s already uses the 4 primary partitions that an MBR partition table allows, and has no extended partition, so there is no place to create the KoemaOS partitions. Nothing was changed. Delete a partition you do not use (the recovery one, for example) or merge partitions, in Windows, and open the installer again."
+msgstr "El disco %(disk)s ya usa las 4 particiones primarias que permite una tabla de particiones MBR y no tiene partición extendida, así que no hay dónde crear las particiones de KoemaOS. No se cambió nada. Elimina una partición que no uses (la de recuperación, por ejemplo) o une particiones, en Windows, y abre el instalador de nuevo."
+
+msgid "This computer starts in BIOS mode (not UEFI) and there is a Windows on the disk. The KoemaOS boot manager (GRUB) goes to the boot record (MBR) of the disk, in the place of the Windows loader, and its menu lists Windows. If you remove KoemaOS some day, Windows will not start by itself: you will have to restore its boot (for example, start the Windows installation media, choose Repair your computer, Command Prompt, and run: bootrec /fixmbr and then bootrec /fixboot)."
+msgstr "Esta computadora inicia en modo BIOS (no UEFI) y hay un Windows en el disco. El gestor de arranque de KoemaOS (GRUB) va al registro de arranque (MBR) del disco, en el lugar del cargador de Windows, y su menú lista Windows. Si algún día quitas KoemaOS, Windows no iniciará solo: tendrás que restaurar su arranque (por ejemplo, inicia el medio de instalación de Windows, elige Reparar el equipo, Símbolo del sistema, y ejecuta: bootrec /fixmbr y luego bootrec /fixboot)."
+
+msgid "The first partition of %(disk)s starts at %(start)s KiB, and GRUB needs the first 1024 KiB (1 MiB) of the disk free to install itself in its boot record (the MBR). Nothing was changed. Move the first partition so it starts at 1 MiB or later (with a partition editor, for example GParted) and open the installer again."
+msgstr "La primera partición de %(disk)s comienza en %(start)s KiB, y GRUB necesita que los primeros 1024 KiB (1 MiB) del disco estén libres para instalarse en su registro de arranque (el MBR). No se cambió nada. Mueve la primera partición para que comience en 1 MiB o después (con un editor de particiones, por ejemplo GParted) y abre el instalador de nuevo."
+
+msgid "The EFI partition of another disk is used: %(partition)s, on the disk %(disk)s. It is NOT formatted. On that disk only this changes: the folder EFI/%(folder)s is added to that partition and the KoemaOS boot entry is written to the firmware%(order)s. The rest of that disk (its partitions, its system, its files) stays as it is."
+msgstr "Se usa la partición EFI de otro disco: %(partition)s, en el disco %(disk)s. NO se formatea. En ese disco solo cambia esto: la carpeta EFI/%(folder)s se agrega a esa partición y la entrada de arranque de KoemaOS se escribe en el firmware%(order)s. El resto de ese disco (sus particiones, su sistema, sus archivos) queda como está."
+
+msgid " (first in the boot order)"
+msgstr " (la primera en el orden de arranque)"
+
+msgid "A KoemaOS is already in this EFI partition (%(others)s) and it is kept as it is. The new one goes in its own folder, EFI/%(folder)s, with the boot entry %(folder)s in the firmware, last in the boot order: the computer keeps starting the KoemaOS it started before, and to start the new one you choose %(folder)s in the boot menu of the firmware. The boot menu of the new one lists the other as \"Another KoemaOS\"."
+msgstr "Ya hay un KoemaOS en esta partición EFI (%(others)s) y se mantiene como está. El nuevo va en su propia carpeta, EFI/%(folder)s, con la entrada de arranque %(folder)s en el firmware, al final del orden de arranque: la computadora sigue iniciando el KoemaOS que iniciaba antes, y para iniciar el nuevo eliges %(folder)s en el menú de arranque del firmware. El menú de arranque del nuevo lista al otro como \"Another KoemaOS\"."
+
+# Patch 0040: the plan erases the EFI partition of another KoemaOS that stays
+msgid "WARNING: the EFI partition %(partition)s is erased and it holds the boot loader of another KoemaOS that is not erased (%(folders)s). That system will no longer start: its files stay, but nothing starts it any more. To keep it starting, go back and do not erase that EFI partition."
+msgstr "AVISO: la partición EFI %(partition)s se borra y contiene el cargador de arranque de otro KoemaOS que no se borra (%(folders)s). Ese sistema dejará de iniciar: sus archivos se quedan, pero nada lo inicia ya. Para que siga iniciando, vuelve y no borres esa partición EFI."
+
+# Patch 0036: the title of the password question + this, e.g. "Contraseña (confirmar)"
+msgid "{} (confirm)"
+msgstr "{} (confirmar)"
+
+# Patch 0037: the quit question of the TUI
+msgid "Do you really want to quit?"
+msgstr "¿Seguro que quieres salir?"
+
+# Patch 0038: the summary when the system goes to a USB disk
+msgid "The disk is USB: the whole system goes on it, with its own EFI partition and its boot loader, so it starts on any computer. The other disks of this computer and the boot entries in its firmware are not changed."
+msgstr "El disco es USB: todo el sistema va en él, con su propia partición EFI y su cargador de arranque, así que inicia en cualquier computadora. Los otros discos de esta computadora y las entradas de arranque de su firmware no se cambian."
+
+# The progress of the installation (the same text as Fedora's; Fedora's Spanish has it as a fuzzy entry, which is not used)
+msgid "Finalizing installation"
+msgstr "Finalizando la instalación"

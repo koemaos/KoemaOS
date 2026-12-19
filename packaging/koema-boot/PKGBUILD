@@ -33,7 +33,9 @@ pkgver() {
 
 build() {
   cd koema/packaging/koema-boot
-  ./monta-tema.sh /usr/share/fonts/inter/Inter.ttc "$srcdir/grub-tema"
+  # three scales of the theme (1080, 1440 and 2160 lines): koema-boot grub-tema keeps the one for the screen
+  ./monta-tema.sh /usr/share/fonts/inter/Inter.ttc "$srcdir/grub-tema" 100 133 200
+  ./monta-plymouth.sh "$srcdir/plymouth-temas"
 }
 
 package() {
@@ -44,11 +46,12 @@ package() {
   find "$pkgdir/usr/share/koema-boot" -type f -exec chmod 644 {} +
   install -Dm755 koema-boot "$pkgdir/usr/bin/koema-boot"
   install -Dm644 koema-boot-tema.hook "$pkgdir/usr/share/libalpm/hooks/koema-boot-tema.hook"
-  # the boot animation: the theme, the drop-in of the boot image and the hook that remakes the image on an upgrade
-  d="$pkgdir/usr/share/plymouth/themes/koema"
-  install -d "$d"
-  install -m644 plymouth/koema.plymouth plymouth/koema.script plymouth/caixa.png plymouth/ponto.png \
-    plymouth/logo-2x.png plymouth/throbber-*.png "$d"
+  # the boot animation: one theme per language (koema is Portuguese), the drop-in of the boot image and the hook that
+  # remakes the image on an upgrade
+  install -d "$pkgdir/usr/share/plymouth/themes"
+  cp -r "$srcdir"/plymouth-temas/koema* "$pkgdir/usr/share/plymouth/themes/"
+  find "$pkgdir/usr/share/plymouth" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/share/plymouth" -type f -exec chmod 644 {} +
   install -Dm644 55-koema-plymouth.conf "$pkgdir/etc/mkinitcpio.conf.d/55-koema-plymouth.conf"
   install -Dm644 koema-boot-plymouth.hook "$pkgdir/usr/share/libalpm/hooks/koema-boot-plymouth.hook"
   install -Dm644 OFL-Inter.txt "$pkgdir/usr/share/licenses/$pkgname/OFL-Inter.txt"

@@ -119,8 +119,8 @@ docker run --rm $cpuset "$@" -e PKG="/cache/pkg/$(basename "$pkg")" -e EXTRA="$e
     archlinux:base sh -ec '
         # as above: the download folders of the cache go back to who called
         trap "chown -R $UID_GID /var/cache/pacman/pkg/download-* 2>/dev/null || true" EXIT
-        # the image drops every locale; a pt_BR catalog test needs it
-        sed -i "/^NoExtract  = usr\/share\/locale/a NoExtract  = !usr/share/locale/pt_BR/*" /etc/pacman.conf
+        # the image drops every locale; the pt_BR and es catalog tests need them
+        sed -i "/^NoExtract  = usr\/share\/locale/a NoExtract  = !usr/share/locale/pt_BR/* !usr/share/locale/es/*" /etc/pacman.conf
         pacman -Syu --noconfirm
         pacman -U --noconfirm "$PKG" $EXTRA
         for bin in $(pacman -Qlq "$(pacman -Qpq "$PKG")" | grep "^/usr/bin/[^/]"); do
@@ -179,7 +179,7 @@ docker run --rm $cpuset "$@" -e PKG="/cache/pkg/$(basename "$pkg")" -e EXTRA="$e
             for id in $(sed -n "s/^[^#=]*=//p" /usr/share/applications/mimeapps.list | sort -u); do
                 [ -f "/usr/share/applications/$id" ] || { echo "mimeapps.list names $id, not installed" >&2; exit 1; }
             done
-            for f in footclient foot-server qv4l2 qvidcap vim cups; do [ -f "/usr/share/applications/$f.desktop" ] || continue; grep -q "^NoDisplay=true" "/usr/share/applications/$f.desktop" || { echo "$f is not hidden" >&2; exit 1; }; done
+            for f in footclient foot-server qv4l2 qvidcap vim cups lstopo; do [ -f "/usr/share/applications/$f.desktop" ] || continue; grep -q "^NoDisplay=true" "/usr/share/applications/$f.desktop" || { echo "$f is not hidden" >&2; exit 1; }; done
             ! grep -q "^NoDisplay" /usr/share/applications/foot.desktop || { echo "foot itself is hidden" >&2; exit 1; }
             gio mime image/png | grep -q Loupe && gio mime application/zip | grep -q Roller && gio mime inode/directory | grep -q Nautilus \
                 && gio mime text/plain | grep -q TextEditor && gio mime x-scheme-handler/https | grep -q firefox \

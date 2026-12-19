@@ -15,11 +15,11 @@ check() { # name, then the command
 }
 
 [ -f "$fonte" ] || { echo "SKIP: no $fonte (inter-font)"; exit 0; }
-"$aqui/monta-tema.sh" "$fonte" "$work/tema" || { echo "FAIL: monta-tema.sh"; exit 1; }
+"$aqui/monta-tema.sh" "$fonte" "$work/tema" 100 133 200 || { echo "FAIL: monta-tema.sh"; exit 1; }
 
 # every file theme.txt names is in the theme, in the three languages
 referidos() { # the files a theme asks for
-    sed -n 's/^[^#]*\(desktop-image\|file\|selected_item_pixmap_style\|terminal-box\)[ =:]*"\([^"]*\)".*/\2/p' "$1"
+    sed -n 's/^[^#]*\(desktop-image\|file\|selected_item_pixmap_style\|menu_pixmap_style\|scrollbar_thumb\|terminal-box\)[ =:]*"\([^"]*\)".*/\2/p' "$1"
 }
 for t in theme.txt theme-en.txt theme-es.txt; do
     check "$t exists" test -f "$work/tema/$t"
@@ -32,7 +32,9 @@ for t in theme.txt theme-en.txt theme-es.txt; do
 done
 # GRUB reads a position as a whole per cent with an optional offset in pixels ("50%-210"): at "13.5%" it prints an
 # error and waits for a key at every boot, and nothing on this machine can load a theme to notice
-check "every position is a whole per cent" sh -c "! sed -n 's/^[ \t]*\(left\|top\|width\|height\|terminal-left\|terminal-top\|terminal-width\|terminal-height\)[ =:]*\"\{0,1\}\([^\"]*\)\"\{0,1\}[ \t]*\$/\2/p' '$aqui/grub/tema.txt.in' | grep -vE '^[0-9]+(%([+-][0-9]+)?)?\$'"
+for t in "$work"/tema/theme*.txt; do
+    check "$(basename "$t"): every position is a whole per cent or pixels, and no placeholder is left" sh -c "! sed -n 's/^[ \t]*\(left\|top\|width\|height\|terminal-left\|terminal-top\|terminal-width\|terminal-height\)[ =:]*\"\{0,1\}\([^\"]*\)\"\{0,1\}[ \t]*\$/\2/p' '$t' | grep -vE '^[0-9]+(%([+-][0-9]+)?)?\$' && ! grep -q '@[A-Z0-9_]*@' '$t'"
+done
 # nine pieces of the selection and of the terminal box
 for p in c e n ne nw s se sw w; do
     check "select_$p.png" test -f "$work/tema/select_$p.png"
@@ -40,11 +42,13 @@ for p in c e n ne nw s se sw w; do
 done
 # the fonts the theme names are the ones inside the .pf2 files, and they have the letters Portuguese needs
 check "font names and glyphs" python3 -I - "$work/tema" <<'PY'
-import re, struct, sys
+import os, re, struct, sys
 d = sys.argv[1]
 names = {}
-for s in (14, 16, 20):
-    b = open("%s/inter-%d.pf2" % (d, s), "rb").read()
+import glob
+for f in sorted(glob.glob(d + "/inter-*.pf2")):
+    s = int(f.rsplit("-", 1)[1][:-4])
+    b = open(f, "rb").read()
     assert b[:12] == b"\x00\x00\x00\x04FILE\x00\x00\x00\x04"[:0] + b[:12]
     i = b.find(b"NAME"); n = struct.unpack(">I", b[i + 4:i + 8])[0]
     names[s] = b[i + 8:i + 8 + n].rstrip(b"\0").decode()
@@ -52,7 +56,7 @@ for s in (14, 16, 20):
     have = {struct.unpack(">I", b[j + 8 + k:j + 12 + k])[0] for k in range(0, m, 9)}
     for ch in "áàâãçéêíóôõú·ÁÇÃÕ…":
         assert ord(ch) in have, "inter-%d has no %r" % (s, ch)
-for t in ("theme.txt", "theme-en.txt", "theme-es.txt"):
+for t in sorted(os.path.basename(x) for x in glob.glob(d + "/theme*.txt")):
     txt = open("%s/%s" % (d, t)).read()
     for f in re.findall(r'(?:font|terminal-font)[ =:]+"([^"]+)"', txt):
         assert f in names.values(), "%s asks for %r, the fonts are %r" % (t, f, sorted(names.values()))
@@ -127,7 +131,7 @@ Outro KoemaOS (EFI/koemaos)
 Windows Boot Manager (on /dev/nvme0n1p1)
 Windows Boot Manager (on /dev/sda1)
 CachyOS
-Distribuição com um nome comprido demais para…
+Distribuição com um nome comprido demais para...
 Configurações do firmware"
 check "en titles" test "$(titulos "$work/en.cfg" | sed -n '3p;6p;11p')" = "KoemaOS: safe video
 Another KoemaOS (EFI/koemaos)
@@ -186,6 +190,26 @@ mkdir -p "$r/boot/grub"; echo "LANG=es_ES.UTF-8" > "$r/etc/locale.conf"
 check "grub-tema copies" "$aqui/koema-boot" grub-tema --raiz "$r"
 check "the theme is in /boot/grub/themes/koema" test -f "$r/boot/grub/themes/koema/inter-20.pf2"
 check "theme.txt is the language of the system" grep -q 'Iniciando en %d s' "$r/boot/grub/themes/koema/theme.txt"
+# the scale of the theme follows the height GRUB will draw at
+tema_em() { # <altura or empty> [raiz]: run grub-tema in a fresh /boot/grub and print the fonts left and the font of the menu
+    rm -rf "$r/boot/grub/themes"
+    if [ -n "$1" ]; then "$aqui/koema-boot" grub-tema --raiz "$r" --altura "$1"; else "$aqui/koema-boot" grub-tema --raiz "$r"; fi
+    ls "$r/boot/grub/themes/koema" | grep -E '^inter-' | tr '\n' ' '; sed -n 's/^    item_font = "\(.*\)"$/\1/p' "$r/boot/grub/themes/koema/theme.txt"
+}
+check "1080 lines: scale 100, three fonts" test "$(tema_em 1080)" = "inter-14.pf2 inter-16.pf2 inter-20.pf2 Inter Regular 20"
+check "768 lines: scale 100" test "$(tema_em 768 | grep -o 'Inter Regular [0-9]*$')" = "Inter Regular 20"
+check "1200 lines: scale 100" test "$(tema_em 1200 | grep -o 'Inter Regular [0-9]*$')" = "Inter Regular 20"
+check "1440 lines: scale 133, its own three fonts" test "$(tema_em 1440)" = "inter-19.pf2 inter-21.pf2 inter-27.pf2 Inter Regular 27"
+check "2160 lines: scale 200" test "$(tema_em 2160)" = "inter-28.pf2 inter-32.pf2 inter-40.pf2 Inter Regular 40"
+check "a height nobody can read: scale 100" test "$(tema_em abc | grep -o 'Inter Regular [0-9]*$')" = "Inter Regular 20"
+check "no screen to ask (no /sys): scale 100" test "$(tema_em '' | grep -o 'Inter Regular [0-9]*$')" = "Inter Regular 20"
+mkdir -p "$r/sys/class/drm/card0-HDMI-A-1" "$r/sys/class/drm/card0-eDP-1" "$r/sys/class/drm/card0-DP-1"
+echo connected > "$r/sys/class/drm/card0-HDMI-A-1/status"; printf '3840x2160\n1920x1080\n' > "$r/sys/class/drm/card0-HDMI-A-1/modes"
+echo disconnected > "$r/sys/class/drm/card0-DP-1/status"; printf '5120x2880\n' > "$r/sys/class/drm/card0-DP-1/modes"
+check "a connected 4K screen in /sys: scale 200" test "$(tema_em '' | grep -o 'Inter Regular [0-9]*$')" = "Inter Regular 40"
+echo connected > "$r/sys/class/drm/card0-eDP-1/status"; printf '1920x1080\n' > "$r/sys/class/drm/card0-eDP-1/modes"
+check "the internal panel counts before an outside screen" test "$(tema_em '' | grep -o 'Inter Regular [0-9]*$')" = "Inter Regular 20"
+rm -rf "$r/sys" "$r/boot/grub/themes"; "$aqui/koema-boot" grub-tema --raiz "$r"
 echo old > "$r/boot/grub/themes/koema/velho.txt"
 check "a second copy replaces, not mixes" sh -c "'$aqui/koema-boot' grub-tema --raiz '$r' && [ ! -e '$r/boot/grub/themes/koema/velho.txt' ] && [ ! -e '$r/boot/grub/themes/.koema.novo' ] && [ ! -e '$r/boot/grub/themes/.koema.velho' ]"
 

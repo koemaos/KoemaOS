@@ -14,7 +14,7 @@ PAGE = "/usr/share/cockpit/anaconda-webui"
 TEXTS = [
     ("Back up your files before going on: what is erased or shrunk may not come back if something goes wrong.",
      "Faça cópia dos seus arquivos antes de continuar: o que for apagado ou encolhido pode não voltar se algo der errado.",
-     "Haga una copia de sus archivos antes de continuar: lo que se borre o se reduzca puede no volver si algo sale mal."),
+     "Haz una copia de tus archivos antes de continuar: lo que se borre o se reduzca puede no volver si algo sale mal."),
     ("Will be erased:", "Será apagado:", "Se borrará:"),
     ("Will be shrunk:", "Será encolhido:", "Se reducirá:"),
     ("Will be created:", "Será criado:", "Se creará:"),
@@ -78,7 +78,7 @@ class Catalogs(unittest.TestCase):
         self.check("es", 2)
 
     def test_the_secure_boot_warning_and_the_efi_note_are_translated(self):
-        for name, word in (("pt_BR", "ATENÇÃO: o Secure Boot está ligado"), ("es", "ATENCIÓN: Secure Boot está activado")):
+        for name, word in (("pt_BR", "ATENÇÃO: o Secure Boot está ligado"), ("es", "ATENCIÓN: el Secure Boot está activado")):
             self.assertIn(word, read("po.%s.js.gz" % name))
         self.assertIn("só a pasta EFI/$0 é acrescentada", read("po.pt_BR.js.gz"))
         self.assertIn("solo se añade la carpeta EFI/$0", read("po.es.js.gz"))

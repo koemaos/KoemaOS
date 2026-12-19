@@ -1,7 +1,8 @@
 # plymouth ships its own plymouthd.conf (Theme=bgrt) and pacman keeps it: the theme is set here, which edits it
-# in place. Setting the theme does not rebuild the boot image.
+# in place, and it is the one of the language of the system (koema, koema-en or koema-es). Setting the theme does not
+# rebuild the boot image. The installer runs the same command when it knows the language (koema-boot grub-tema).
 post_install() {
-    command -v plymouth-set-default-theme >/dev/null 2>&1 && plymouth-set-default-theme koema || true
+    command -v koema-boot >/dev/null 2>&1 && koema-boot plymouth-tema || true
 }
 post_upgrade() { post_install; }
 post_remove() {

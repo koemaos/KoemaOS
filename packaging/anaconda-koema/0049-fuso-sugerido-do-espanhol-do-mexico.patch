@@ -1,0 +1,23 @@
+--- a/pyanaconda/localization.py
++++ b/pyanaconda/localization.py
+@@ -514,6 +514,11 @@
+     return langtable.list_timezones(languageId=locale)
+ 
+ 
++# Koema: locales whose first zone in langtable is not the one most of their people live in
++# (es_MX lists Tijuana first, but most Mexicans live on Mexico City time)
++SUGGESTED_TIMEZONES = {"es_MX": "America/Mexico_City"}
++
++
+ def get_suggested_timezone(locale):
+     """Koema: the timezone langtable lists first for the locale, or "" if it has none.
+ 
+@@ -526,7 +531,7 @@
+     except InvalidLocaleSpec:
+         return ""
+ 
+-    return zones[0] if zones else ""
++    return SUGGESTED_TIMEZONES.get(locale.split(".")[0]) or (zones[0] if zones else "")
+ 
+ 
+ def get_locale_console_fonts(locale):

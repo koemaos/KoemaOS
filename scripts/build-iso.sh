@@ -72,10 +72,17 @@ docker run --rm $cpuset --privileged -e SERIAL="$serial" \
     -v "$repo_root/scripts/pacotes-nvidia.sh:/pacotes-nvidia.sh:ro" \
     -v "$repo_root/packaging/koema-boot:/koema-boot:ro" \
     archlinux:base sh -ec '
-        pacman -Syu --noconfirm --needed archiso
+        # diffutils: the cmp of the checks below, no longer in the archlinux:base image
+        pacman -Syu --noconfirm --needed archiso diffutils
         cp -r /usr/share/archiso/configs/releng /profile
         # releng links resolv.conf to systemd-resolved, which the Koema presets switch off
         rm -f /profile/airootfs/etc/resolv.conf
+        # the two files of the BIOS menu in iso/syslinux are the releng ones with the words changed: if the lines
+        # that boot (not the words) are no longer the ones of this releng, the build stops before ours are laid over
+        for f in archiso_sys-linux.cfg archiso_tail.cfg; do
+            grep -E "^(LABEL|LINUX|INITRD|APPEND|COM32|INCLUDE|DEFAULT) " /profile/syslinux/$f > /tmp/releng-$f
+            grep -E "^(LABEL|LINUX|INITRD|APPEND|COM32|INCLUDE|DEFAULT) " /iso/syslinux/$f | cmp -s - /tmp/releng-$f
+        done
         cp -rf /iso/. /profile/
         # the name of the image: file koemaos-DATE-x86_64.iso, volume label, publisher; the boot menus say
         # KoemaOS and have the picture of the identity kit instead of the Arch one. install_dir stays arch: it is only the folder
@@ -91,7 +98,8 @@ docker run --rm $cpuset --privileged -e SERIAL="$serial" \
         if grep -q "systemd-boot" /profile/profiledef.sh; then exit 1; fi
         # mkarchiso needs GRUB in this container; the theme is made here from the files of koema-boot (the same ones
         # the package uses: one source for both menus) and goes to /boot/grub/themes/koema of the image
-        pacman -S --noconfirm --needed grub inter-font
+        # freetype2: only an optional dependency of grub, and grub-mkfont does not start without it
+        pacman -S --noconfirm --needed grub inter-font freetype2
         sh /koema-boot/monta-tema.sh /usr/share/fonts/inter/Inter.ttc /profile/grub/themes/koema
         for f in theme.txt inter-14.pf2 inter-16.pf2 inter-20.pf2 fundo.png logo.png icons/koemaos.png; do
             test -f /profile/grub/themes/koema/$f
@@ -101,6 +109,10 @@ docker run --rm $cpuset --privileged -e SERIAL="$serial" \
         # picture of the identity kit; if what the cp laid there is not it, the build stops
         grep -q "^MENU BACKGROUND splash.png" /profile/syslinux/archiso_head.cfg
         cmp -s /iso/syslinux/splash.png /profile/syslinux/splash.png
+        # and its entries in Portuguese (archiso_sys-linux.cfg and archiso_tail.cfg of iso/syslinux, the releng ones with
+        # the words changed): the same check, for the same reason
+        cmp -s /iso/syslinux/archiso_sys-linux.cfg /profile/syslinux/archiso_sys-linux.cfg
+        cmp -s /iso/syslinux/archiso_tail.cfg /profile/syslinux/archiso_tail.cfg
         # a pattern that stopped matching releng must not leave an image named after Arch
         grep -q "^iso_name=\"koemaos\"" /profile/profiledef.sh
         grep -q "^iso_label=\"KOEMAOS_" /profile/profiledef.sh
@@ -158,6 +170,12 @@ docker run --rm $cpuset --privileged -e SERIAL="$serial" \
         }
         empty_work
         trap "empty_work; chown -R $UID_GID /cache/out" EXIT
+        # the BIOS menu (syslinux) draws bytes with the font of the PC, not UTF-8: the Portuguese of its files is
+        # written in UTF-8 here and becomes CP437 (which has the accents it needs) as the last thing done to them
+        for f in /profile/syslinux/archiso_head.cfg /profile/syslinux/archiso_sys-linux.cfg /profile/syslinux/archiso_tail.cfg; do
+            iconv -f UTF-8 -t CP437 -o "$f.cp437" "$f"
+            mv "$f.cp437" "$f"
+        done
         nice -n 10 mkarchiso -v -w /cache/work -o /cache/out /profile'
 
 echo "built in $(( $(date +%s) - start )) s:"

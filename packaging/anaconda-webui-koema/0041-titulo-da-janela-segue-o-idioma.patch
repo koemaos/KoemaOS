@@ -1,0 +1,12 @@
+--- a/src/components/localization/InstallationLanguage.jsx
++++ b/src/components/localization/InstallationLanguage.jsx
+@@ -192,6 +192,9 @@
+                                         eval(body);
+                                     }
+ 
++                                    // the <title> is translated once, when the page loads: the window's title
++                                    // follows the language chosen here too
++                                    document.title = _("Install KoemaOS");
+                                     const langEvent = new CustomEvent("cockpit-lang");
+                                     window.dispatchEvent(langEvent);
+                                 });
