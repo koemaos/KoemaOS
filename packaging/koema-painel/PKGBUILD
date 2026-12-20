@@ -1,8 +1,8 @@
 # Maintainer: Koema Project
-# Builds koema-painel from the KoemaDE release v0.3.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
+# Builds koema-painel from the KoemaDE release v0.3.1 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
 # the checksum once the tag exists; scripts/build-package.sh koema-painel runs it in an Arch container.
 pkgname=koema-painel
-pkgver=0.3.0
+pkgver=0.3.1
 pkgrel=1
 pkgdesc='The Painel de Configurações, the KoemaOS settings app'
 arch=(x86_64)
@@ -38,7 +38,7 @@ optdepends=(
 )
 # The KoemaDE release (a tag of koemaos/KoemaDE).
 source=("koema-$pkgver.tar.gz::https://github.com/koemaos/KoemaDE/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('02166c22b6203d78d8e995626525d5991cdc163387d99dd78cc00fbe8d3e84f3')
+sha256sums=('72cdfa56df06ec31ed8e05baae72b4e54457b31b70d86d57930b91c726ad022a')
 
 prepare() {
   # the release tarball unpacks into KoemaDE-<version>; the steps below work in koema/

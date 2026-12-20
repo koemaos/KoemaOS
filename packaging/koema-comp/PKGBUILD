@@ -1,9 +1,9 @@
 # Maintainer: Koema Project
-# Builds Koema Comp and koemactl from the KoemaDE release v0.3.0 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
+# Builds Koema Comp and koemactl from the KoemaDE release v0.3.1 (https://github.com/koemaos/KoemaDE); scripts/atualizar-somas.sh fills
 # the checksum once the tag exists; scripts/build-package.sh koema-comp runs it in an Arch container.
 pkgname=koema-comp
-pkgver=0.3.0
-pkgrel=2
+pkgver=0.3.1
+pkgrel=1
 pkgdesc='Koema Comp, the Koema Wayland window manager, and koemactl, its command line'
 arch=(x86_64)
 url='https://github.com/koemaos/KoemaOS'
@@ -44,7 +44,7 @@ optdepends=(
 )
 # The KoemaDE release (a tag of koemaos/KoemaDE).
 source=("koema-$pkgver.tar.gz::https://github.com/koemaos/KoemaDE/archive/refs/tags/v$pkgver.tar.gz" koema.desktop koema-session.target)
-sha256sums=('02166c22b6203d78d8e995626525d5991cdc163387d99dd78cc00fbe8d3e84f3'
+sha256sums=('72cdfa56df06ec31ed8e05baae72b4e54457b31b70d86d57930b91c726ad022a'
             '5220f9a11e95dc973d6e389fc261c22fd6246d801800ec3739315167358373c4'
             '30381c49e1c42059cca0c5bfa35d412426807f8ca50d5f2672a9367d414c01ed')
 
