@@ -1,0 +1,84 @@
+# Maintainer: Koema Project
+# Builds Onda, the music and video player, from its own release (https://github.com/heberdof/Onda): a
+# repository of its own, not KoemaDE's; scripts/build-package.sh koema-onda runs it in an Arch container.
+pkgname=koema-onda
+pkgver=0.1.1
+pkgrel=1
+pkgdesc='Onda, the music and video player of KoemaOS'
+arch=(x86_64)
+url='https://github.com/heberdof/Onda'
+license=(GPL-3.0-or-later)
+# Runtime libraries as `ldd` shows them for the release binary, and the GStreamer plugins it makes
+# by name (playbin, decodebin, glsinkbin, autoaudiosink) and the demuxers and decoders of the formats in
+# its desktop file, which namcap cannot see; hicolor-icon-theme: where its icons go
+depends=(
+  alsa-lib
+  cairo
+  gdk-pixbuf2
+  glib2
+  glibc
+  graphene
+  gst-plugins-base
+  gst-plugins-base-libs
+  gst-plugins-good
+  gstreamer
+  gtk4
+  hicolor-icon-theme
+  libgcc
+  pango
+)
+makedepends=(cargo gettext)
+optdepends=(
+  'gst-libav: AAC, WMA and most video formats'
+  'gst-plugins-bad: more formats and the hardware video decoders'
+  'gst-plugin-pipewire: the sound through PipeWire directly'
+)
+# Rust's release build has no debug info to split out. !lto: makepkg's -flto=auto and Rust's linker.
+options=(!debug !lto)
+source=("Onda-$pkgver.tar.gz::https://github.com/heberdof/Onda/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('dcc407bc2132266ea36b7b9e7c0f9a7c2c3be63de57dd25c4d07f2b7fff4d1ed')
+
+prepare() {
+  cd "Onda-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "Onda-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --release --locked --frozen -p koema-onda
+  # the catalogues (English, Spanish), from po/*.po
+  local po
+  for po in po/*.po; do
+    install -d "target/locale/$(basename "$po" .po)/LC_MESSAGES"
+    msgfmt -o "target/locale/$(basename "$po" .po)/LC_MESSAGES/koema-onda.mo" "$po"
+  done
+}
+
+# The tests drive Onda through variables that exist only with the `test-hooks` feature: none may be in
+# what ships.
+check() {
+  cd "Onda-$pkgver/target/release"
+  local door
+  for door in ONDA_AUDIO_SINK ONDA_TEST_CLICK_EXCLUSIVE; do
+    if grep -aq "$door" koema-onda; then
+      echo "a door of the tests is in the release build: $door" >&2
+      return 1
+    fi
+  done
+}
+
+package() {
+  cd "Onda-$pkgver"
+  install -Dm755 target/release/koema-onda -t "$pkgdir/usr/bin"
+  install -Dm644 crates/koema-onda/data/org.koema.Onda.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 crates/koema-onda/data/org.koema.Onda.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  install -Dm644 crates/koema-onda/data/org.koema.Onda-symbolic.svg -t "$pkgdir/usr/share/icons/hicolor/symbolic/apps"
+  local mo
+  for mo in target/locale/*/LC_MESSAGES/koema-onda.mo; do
+    install -Dm644 "$mo" "$pkgdir/usr/share/locale/${mo#target/locale/}"
+  done
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
