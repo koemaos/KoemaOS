@@ -1,0 +1,16 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = koemaos
+
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/share/wireplumber/scripts/monitors/alsa.lua
+
+[Action]
+Description = Letting the system sound come back to a sound card another program gave back...
+When = PostTransaction
+Exec = /usr/share/libalpm/scripts/koemaos-wireplumber

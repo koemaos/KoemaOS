@@ -4,7 +4,7 @@
 # Arch container and checks it with the three local packages installed beside it.
 pkgname=koemaos
 pkgver=0.1.14
-pkgrel=4
+pkgrel=5
 pkgdesc='KoemaOS: the Koema desktop and the system services it needs, enabled by preset'
 arch=(any)
 url='https://github.com/koemaos/KoemaOS'
@@ -90,6 +90,8 @@ source=(
   koemaos-earlyoom.conf
   koemaos-speech-dispatcher.conf
   start-here-koema.svg
+  koemaos-wireplumber.sh
+  koemaos-wireplumber.hook
 )
 sha256sums=(
   84cd43aa45d3d17919dea0afe948696481df6cc4b4459bedcfced2c00b9482ee
@@ -113,6 +115,8 @@ sha256sums=(
   572efd8274222155087758c2fcc8a40fc02dec29f1d9700bf7bf5c8e651c0543
   20a3963ac057129af9eac29d814fb24c6787ea1c0b0410c517df92f16331beff
   0d98962cd44a84d67af359fda72df6a2137bd8f2e121228fe95d2e5086a3f1bf
+  2e581baf54f661e0182ffd2d33882d51f052c9e30bfb58deb1fc5b90da5f063d
+  22c5d5e8ecca167cc1a6b224b9a3fc4afe20efa0d0dc06a99914c8ad10f10d0b
 )
 
 package() {
@@ -156,4 +160,8 @@ package() {
   install -Dm644 koemaos-earlyoom.conf "$pkgdir/usr/lib/systemd/system/earlyoom.service.d/10-koemaos.conf"
   # The speech dispatcher leaves a minute after the screen reader does (the package's unit never lets it)
   install -Dm644 koemaos-speech-dispatcher.conf "$pkgdir/usr/lib/systemd/user/speech-dispatcher.service.d/koemaos.conf"
+  # The system sound comes back to a sound card another program gave back: one line added to
+  # WirePlumber's ALSA monitor in place, after every upgrade of it (see the script for why and when)
+  install -Dm644 koemaos-wireplumber.hook -t "$pkgdir/usr/share/libalpm/hooks"
+  install -Dm755 koemaos-wireplumber.sh "$pkgdir/usr/share/libalpm/scripts/koemaos-wireplumber"
 }
