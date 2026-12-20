@@ -3,7 +3,7 @@
 # the checksum once the tag exists; scripts/build-package.sh koema-comp runs it in an Arch container.
 pkgname=koema-comp
 pkgver=0.3.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Koema Comp, the Koema Wayland window manager, and koemactl, its command line'
 arch=(x86_64)
 url='https://github.com/koemaos/KoemaOS'
@@ -19,6 +19,9 @@ depends=(
   glib2
   glibc
   libdisplay-info
+  # makepkg turns this into the soname the binary links (libdisplay-info.so=N-64): pacman then keeps a library
+  # with another soname from replacing it under the compositor
+  libdisplay-info.so
   libinput
   libxkbcommon
   mesa
