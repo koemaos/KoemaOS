@@ -183,6 +183,7 @@ docker run --rm $cpuset "$@" -e PKG="/cache/pkg/$(basename "$pkg")" -e EXTRA="$e
             ! grep -q "^NoDisplay" /usr/share/applications/foot.desktop || { echo "foot itself is hidden" >&2; exit 1; }
             gio mime image/png | grep -q Loupe && gio mime application/zip | grep -q Roller && gio mime inode/directory | grep -q Nautilus \
                 && gio mime text/plain | grep -q TextEditor && gio mime x-scheme-handler/https | grep -q firefox \
+                && gio mime video/mp4 | grep -q org.koema.Onda && gio mime audio/flac | grep -q org.koema.Onda \
                 || { echo "gio mime does not read the defaults" >&2; exit 1; }
             # xdg-user-dirs is wanted by graphical-session-pre.target, which koema-session.target pulls in
             [ ! -e /usr/lib/systemd/user/default.target.wants/xdg-user-dirs.service ] || { echo "the default.target workaround is still there" >&2; exit 1; }

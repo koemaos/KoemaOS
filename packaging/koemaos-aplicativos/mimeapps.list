@@ -42,7 +42,28 @@ text/html=firefox.desktop
 application/xhtml+xml=firefox.desktop
 application/pdf=firefox.desktop
 
-# videos open in the browser until KoemaOS has a media player of its own: these lines name it then
-video/mp4=firefox.desktop
-video/webm=firefox.desktop
-video/x-matroska=firefox.desktop
+# music and video in Onda, KoemaOS's player: every type its desktop file declares
+audio/flac=org.koema.Onda.desktop
+audio/x-flac=org.koema.Onda.desktop
+audio/mpeg=org.koema.Onda.desktop
+audio/ogg=org.koema.Onda.desktop
+audio/x-vorbis+ogg=org.koema.Onda.desktop
+audio/x-opus+ogg=org.koema.Onda.desktop
+audio/x-wav=org.koema.Onda.desktop
+audio/x-aiff=org.koema.Onda.desktop
+audio/mp4=org.koema.Onda.desktop
+audio/x-m4a=org.koema.Onda.desktop
+audio/aac=org.koema.Onda.desktop
+audio/x-ms-wma=org.koema.Onda.desktop
+audio/x-matroska=org.koema.Onda.desktop
+audio/webm=org.koema.Onda.desktop
+video/mp4=org.koema.Onda.desktop
+video/x-m4v=org.koema.Onda.desktop
+video/x-matroska=org.koema.Onda.desktop
+video/webm=org.koema.Onda.desktop
+video/x-msvideo=org.koema.Onda.desktop
+video/quicktime=org.koema.Onda.desktop
+video/mpeg=org.koema.Onda.desktop
+video/ogg=org.koema.Onda.desktop
+video/x-ms-wmv=org.koema.Onda.desktop
+video/mp2t=org.koema.Onda.desktop

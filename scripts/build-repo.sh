@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: scripts/build-repo.sh [--test-key]
 # Builds the pacman repository koemaos in ${XDG_CACHE_HOME:-~/.cache}/koema/repo/x86_64/ from
-# the packages koema-comp, koema-shell, koema-painel, koema-loja, koema-login, koema-lock, koema-hw, koema-boot, greetd-koema, koemaos,
+# the packages koema-comp, koema-shell, koema-painel, koema-loja, koema-login, koema-lock, koema-hw, koema-boot, koema-onda, greetd-koema, koemaos,
 # koemaos-aplicativos, anaconda-koema, anaconda-webui-koema, the ten python-* libraries of the installer and
 # koemaos-keyring. The -debug packages are skipped. Every package and the database are signed
 # (detached .sig, repo-add --sign). The public key is left beside it as koemaos.gpg (taken out of
@@ -283,7 +283,7 @@ else
     # for each name: a built file whose .PKGINFO says that name AND the version the PKGBUILD gives
     # now (a build could leave another package under a name that sorts first, or an old version)
     safe "the packages folder" "$cache/pacotes/pkg"
-    names="koema-comp koema-shell koema-painel koema-loja koema-login koema-lock koema-hw koema-boot greetd-koema koemaos koemaos-aplicativos koemaos-keyring anaconda-koema anaconda-webui-koema
+    names="koema-comp koema-shell koema-painel koema-loja koema-login koema-lock koema-hw koema-boot koema-onda greetd-koema koemaos koemaos-aplicativos koemaos-keyring anaconda-koema anaconda-webui-koema
         python-blivet python-crypt-r python-iso639 python-langtable python-meh python-pid
         python-productmd python-requests-ftp python-simpleline python-xkbregistry"
     head=$(git -C "$repo_root" rev-parse --short=7 HEAD 2>/dev/null) || die "no commit in $repo_root: the packages made from the project's source are named after HEAD"

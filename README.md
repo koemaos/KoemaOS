@@ -14,7 +14,7 @@ Idiomas: português (Brasil), inglês e espanhol. Licença: GPL-3.0-or-later (ve
 
 | Pasta | O que é |
 | --- | --- |
-| `packaging/` | Uma pasta por pacote: `koema-comp`, `koema-shell`, `koema-painel`, `koema-login`, `koema-lock` e `koema-hw` (compilam uma versão do KoemaDE), `koemaos` (a política do sistema: serviços, polkit, PAM, sudo), `koemaos-aplicativos` (os aplicativos padrão), `koemaos-keyring` (o chaveiro do repositório), `greetd-koema` (o login com troca de senha vencida), `anaconda-koema` e as bibliotecas Python que ele pede (`python-*`) |
+| `packaging/` | Uma pasta por pacote: `koema-comp`, `koema-shell`, `koema-painel`, `koema-loja`, `koema-login`, `koema-lock` e `koema-hw` (compilam uma versão do KoemaDE), `koema-onda` (o Onda, compilado de uma versão dele), `koemaos` (a política do sistema: serviços, polkit, PAM, sudo), `koemaos-aplicativos` (os aplicativos padrão), `koemaos-keyring` (o chaveiro do repositório), `greetd-koema` (o login com troca de senha vencida), `anaconda-koema` e as bibliotecas Python que ele pede (`python-*`) |
 | `iso/` | O perfil do archiso: pacotes da imagem, `pacman.conf`, o que muda no sistema vivo |
 | `scripts/` | `build-package.sh`, `build-repo.sh`, `build-iso.sh`, `boot-iso.sh` e `experimentar-iso.sh`: montar um pacote, o repositório assinado e a imagem, e experimentar a imagem numa VM |
 | `docs/` | `baixar-e-gravar.md` (conferir e gravar a imagem num pendrive), `politica-da-base.md` (como o KoemaOS acompanha o Arch) e as decisões (`docs/adr/`) |

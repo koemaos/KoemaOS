@@ -1,13 +1,13 @@
 # Maintainer: Koema Project
 # The applications of the installed KoemaOS: terminal, files, browser, text
-# editor, image viewer, archive manager, and what they need to work in the Koema session. A
+# editor, image viewer, archive manager, music and video player, and what they need to work in the Koema session. A
 # package apart from koemaos, which depends on it, so the list lives in one place and the desktop
 # metapackage stays about services. No source, no compile. scripts/build-package.sh
 # koemaos-aplicativos builds it and checks it in an Arch container.
 pkgname=koemaos-aplicativos
 pkgver=0.1.0
-pkgrel=10
-pkgdesc='KoemaOS: the applications of the installed system (foot, Nautilus, Firefox, Text Editor, Loupe, File Roller)'
+pkgrel=11
+pkgdesc='KoemaOS: the applications of the installed system (foot, Nautilus, Firefox, Text Editor, Loupe, File Roller, Onda)'
 arch=(any)
 url='https://github.com/koemaos/KoemaOS'
 license=(GPL-3.0-or-later)
@@ -18,6 +18,8 @@ depends=(
   gnome-text-editor
   loupe
   file-roller
+  # Onda, built from its source by packaging/koema-onda (never its AppImage, which is for other distributions)
+  koema-onda
   firefox
   firefox-i18n-pt-br
   firefox-i18n-es-mx
@@ -35,8 +37,8 @@ source=(
   koemaos-hide-launchers.sh
 )
 sha256sums=(
-  197860a889df9b8ba49c19de8b45620e763429b93162b0b1fc555f4e59bc17b5
-  b94a81151f0cd7ab88bd7db9dc0df4058782ee3fa2714800e7cf1e24f803ce55
+  2a264bfe4c430ada64c33581c6594e00d6132447d4650b1aaa341acd317a47bd
+  8439b1d65defc57a93a9de0fe7297710d34400bed0254784057f74ee442e3a16
   81006bcd17907889dfd0d75c0242617b7633600f444fa526124bdb06d5b40eb6
   1114b1f5ea79b7db206e4b3c98a9cdae0c37d5f1ed1c5b23457f4e6cc6bab19a
 )
